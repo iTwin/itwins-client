@@ -1,5 +1,12 @@
 # Change Log - @itwin/itwins-client
 
+## 3.1.5
+
+### Patch Changes
+
+#### [3.1.5](https://www.npmjs.com/package/@itwin/itwins-client/v/3.1.5) - 2026-12-08
+Version-only release to configure npm trusted publishing.
+
 ## 3.1.4
 
 ### Patch Changes
