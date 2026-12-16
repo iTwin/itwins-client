@@ -195,10 +195,24 @@ export interface NewRepositoryConfig
 /**
  * Graphics content type identifier returned by the API.
  * Known values include 3DTILES, GLTF, IMAGERY, TERRAIN,
- * KML, CZML, GEOJSON, and OAPIF+GEOJSON.
+ * KML, CZML, GEOJSON, OAPIF+GEOJSON, IMODEL+3DTILES, VECTORTILES.
  * @beta
  */
 export type GraphicsContentType = string;
+
+/**
+ * The type of graphics content to return.
+ * Currently only supported for the iModels repository, If specified, it must be one of 3DTILES or IMODEL+3DTILES
+ * @beta
+ */
+export type ResourceGraphicsQueryType = "IMODEL+3DTILES" | "3DTILES";
+
+/**
+ * The version of the resource. Currently only supported for the iModels repository.
+ * If specified, it must be a valid iModel changesetId.
+ * @beta
+ */
+export type Version = string;
 
 /**
  * This value determines how to process the authentication information returned from the API.

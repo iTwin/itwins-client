@@ -28,9 +28,12 @@ import type {
 } from "./types/ITwinExport.js";
 import type { ITwinImageResponse } from "./types/ITwinImage.js";
 import type {
+  GetITwinsArgs,
   ITwinQueryScope,
-  ITwinsGetQueryArg,
-  ITwinsQueryArg,
+  ITwinsBaseArgs,
+  ITwinsGetHeaderArgs,
+  ITwinsGetResponseHeader,
+  MaxReturn,
 } from "./types/ITwinsQueryArgs.js";
 import type {
   GetMultiRepositoryResourceMinimalResponse,
@@ -41,9 +44,27 @@ import type {
   NewRepositoryConfig,
   PostRepositoryResourceResponse,
   Repository,
+  ResourceGraphicsQueryType,
   ResourceGraphicsResponse,
   SingleRepositoryResponse,
+  Version,
 } from "./types/Repository.js";
+
+/** Read decimal counts without treating missing or empty headers as zero. */
+function parseCount(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/.test(value)) return undefined;
+  const count = Number(value);
+  return Number.isSafeInteger(count) ? count : undefined;
+}
+
+/** Parse the paging metadata exposed by the iTwins query. */
+function parseITwinsHeaders(headers: Headers): ITwinsGetResponseHeader | undefined {
+  const totalCount = parseCount(headers.get("X-Total-Count"));
+  if (totalCount === undefined) return undefined;
+
+  const maxReturn = parseCount(headers.get("X-Max-Return"));
+  return maxReturn === undefined ? { totalCount } : { totalCount, maxReturn };
+}
 
 /** Client API to access the iTwins service.
  * @beta
@@ -113,7 +134,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * const defaultResult = await client.getFavoritesITwins(token);
    * ```
    */
-  public async getFavoritesITwins<T extends ITwinsQueryArg = ITwinsQueryArg>(
+  public async getFavoritesITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
@@ -121,7 +142,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
       ? MultiITwinRepresentationResponse
       : MultiITwinMinimalResponse>
   > {
-    const headers = this.getHeaders(arg);
+    const headers = this.getResultModeHeaders(arg?.resultMode);
     const url = `${this._baseUrl}/favorites/?${this.getQueryStringArg(
       ITwinsClient.iTwinsQueryParamMapping,
       arg ?? {}
@@ -245,7 +266,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * const defaultResult = await client.getRecentUsedITwins(token);
    * ```
    */
-  public async getRecentUsedITwins<T extends ITwinsQueryArg = ITwinsQueryArg>(
+  public async getRecentUsedITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
@@ -253,7 +274,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
       ? MultiITwinRepresentationResponse
       : MultiITwinMinimalResponse>
   > {
-    const headers = this.getHeaders(arg);
+    const headers = this.getResultModeHeaders(arg?.resultMode);
     let url = `${this._baseUrl}/recents`;
     const query = this.getQueryStringArg(
       ITwinsClient.iTwinsQueryParamMapping,
@@ -819,9 +840,13 @@ export class ITwinsClient extends BaseITwinsApiClient {
     accessToken: AccessToken,
     iTwinId: string,
     repositoryId: string,
-    resourceId: string
+    resourceId: string,
+    arg?: { version?: Version; type?: ResourceGraphicsQueryType;}
   ): Promise<BentleyAPIResponse<ResourceGraphicsResponse>> {
-    const url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources/${resourceId}/graphics`;
+    const url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources/${resourceId}/graphics?${this.getQueryStringArg(
+      ITwinsClient.repositoryGraphicsParamMapping,
+      arg
+    )}`;
     return this.sendGenericAPIRequest(
       accessToken,
       "GET",
@@ -908,8 +933,8 @@ export class ITwinsClient extends BaseITwinsApiClient {
 
   /** Get iTwins accessible to the user with optional filtering and pagination
    * @param accessToken The client access token string
-   * @param arg Optional query arguments for paging, searching, filtering, ordering, and field selection
-   * @returns Promise that resolves with an array of iTwins, may be empty
+   * @param arg Optional query parameters, result mode, query scope, and maximum return count
+   * @returns A page of iTwins and, when available, responseHeaders.totalCount capped by the server's maxReturn.
    * @example
    * ```typescript
    * // Returns MultiITwinMinimalResponse
@@ -922,13 +947,14 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * const defaultResult = await client.getITwins(token);
    * ```
    */
-  public async getITwins<T extends ITwinsGetQueryArg = ITwinsGetQueryArg>(
+  public async getITwins<T extends GetITwinsArgs = GetITwinsArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
+    BentleyAPIResponse<
+      T["resultMode"] extends "representation" ? MultiITwinRepresentationResponse : MultiITwinMinimalResponse,
+      ITwinsGetResponseHeader
+    >
   > {
     const headers = this.getHeaders(arg);
     const url = `${this._baseUrl}/?${this.getQueryStringArg(
@@ -941,7 +967,9 @@ export class ITwinsClient extends BaseITwinsApiClient {
       "GET",
       url,
       undefined,
-      headers
+      headers,
+      false,
+      parseITwinsHeaders
     );
   }
 
@@ -1034,15 +1062,13 @@ export class ITwinsClient extends BaseITwinsApiClient {
   }
 
   /**
-   * Format headers from query arguments including query scope and result mode
-   * @param arg (Optional) iTwin query arguments
-   * @returns Headers object with formatted query scope and result mode headers
-   * @protected
+   * Format the request headers for getITwins.
    */
-  protected getHeaders(arg?: ITwinsQueryArg): Record<string, string> {
+  protected getHeaders(arg?: ITwinsGetHeaderArgs): Record<string, string> {
     return {
-      ...this.getQueryScopeHeaders(arg && arg.queryScope),
-      ...this.getResultModeHeaders(arg && arg.resultMode),
+      ...this.getResultModeHeaders(arg?.resultMode),
+      ...this.getQueryScopeHeaders(arg?.queryScope),
+      ...this.getMaxReturnHeaders(arg?.maxReturn),
     };
   }
 
@@ -1071,6 +1097,20 @@ export class ITwinsClient extends BaseITwinsApiClient {
   ): Record<string, string> {
     return {
       "x-itwin-query-scope": queryScope,
+    };
+  }
+
+  /**
+   * Format max return parameter into a headers entry
+   * @param maxReturn (Optional) Maximum number of iTwins to return, defaults to 1000
+   * @returns Headers object with x-max-return header
+   * @protected
+   */
+  protected getMaxReturnHeaders(
+    maxReturn?: MaxReturn
+  ): Record<string, string> {
+    return {
+      "x-max-return": maxReturn?.toString() ?? "1000",
     };
   }
 }

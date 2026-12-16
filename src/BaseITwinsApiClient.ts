@@ -23,7 +23,7 @@ import type {
   ITwinExportSingleResponse,
 } from "./types/ITwinExport.js";
 import type { ITwinImageResponse } from "./types/ITwinImage.js";
-import type { ITwinsGetQueryArg, ITwinsQueryArg } from "./types/ITwinsQueryArgs.js";
+import type { GetITwinsArgs, ITwinsBaseArgs, ITwinsGetQueryArg, ITwinsGetResponseHeader, ITwinsQueryArg } from "./types/ITwinsQueryArgs.js";
 import type {
   GetMultiRepositoryResourceMinimalResponse,
   GetMultiRepositoryResourceRepresentationResponse,
@@ -33,8 +33,10 @@ import type {
   NewRepositoryConfig,
   PostRepositoryResourceResponse,
   Repository,
+  ResourceGraphicsQueryType,
   ResourceGraphicsResponse,
   SingleRepositoryResponse,
+  Version,
 } from "./types/Repository.js";
 import type { ParameterMapping } from "./types/typeUtils.js";
 
@@ -69,8 +71,6 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
       parentId: "parentId",
       iTwinAccountId: "iTwinAccountId",
       includeInactive: "includeInactive",
-      resultMode: "",
-      queryScope: "",
     } as const;
 
   /**
@@ -109,23 +109,8 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
    * @readonly
    */
   // eslint-disable-next-line @typescript-eslint/naming-convention
-  protected static readonly ITwinsGetQueryParamMapping: ParameterMapping<
-    ITwinsQueryArg & Pick<ODataQueryParams, "filter" | "orderby" | "select">
-  > = {
-    subClass: "subClass",
-    type: "type",
-    status: "status",
-    search: "$search",
-    displayName: "displayName",
-    // eslint-disable-next-line id-denylist
-    number: "number",
-    top: "$top",
-    skip: "$skip",
-    parentId: "parentId",
-    iTwinAccountId: "iTwinAccountId",
-    includeInactive: "includeInactive",
-    resultMode: "",
-    queryScope: "",
+  protected static readonly ITwinsGetQueryParamMapping: ParameterMapping<ITwinsGetQueryArg> = {
+    ...this.iTwinsQueryParamMapping,
     filter: "$filter",
     orderby: "$orderby",
     select: "$select",
@@ -147,6 +132,24 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
     class: "class",
     subClass: "subClass",
   } as const;
+
+  /**
+   * Maps the properties of class and subclass to their corresponding query parameter names.
+   *
+   * @remarks
+   * This mapping is used to translate internal property names to the expected parameter names
+   * when constructing repository queries.
+   *
+   * @readonly
+   */
+  protected static readonly repositoryGraphicsParamMapping: ParameterMapping<{
+    type: ResourceGraphicsQueryType;
+    version: Version;
+  }> = {
+    type: "type",
+    version: "version",
+  } as const;
+
 
   /**
    * The base URL for iTwins API endpoints.
@@ -203,7 +206,7 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<ITwinExportMultiResponse>>;
 
   /** Get favorites iTwins accessible to the user */
-  public abstract getFavoritesITwins<T extends ITwinsQueryArg = ITwinsQueryArg>(
+  public abstract getFavoritesITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
@@ -239,7 +242,7 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<undefined>>;
 
   /** Get recently used iTwins for the current user, maximum 25 items ordered by most recent first */
-  public abstract getRecentUsedITwins<T extends ITwinsQueryArg = ITwinsQueryArg>(
+  public abstract getRecentUsedITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
@@ -433,13 +436,14 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<undefined>>;
 
   /** Get iTwins */
-  public abstract getITwins<T extends ITwinsGetQueryArg = ITwinsGetQueryArg>(
+  public abstract getITwins<T extends GetITwinsArgs = GetITwinsArgs>(
     accessToken: AccessToken,
     arg?: T
   ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
+    BentleyAPIResponse<
+      T["resultMode"] extends "representation" ? MultiITwinRepresentationResponse : MultiITwinMinimalResponse,
+      ITwinsGetResponseHeader
+    >
   >;
 
   /** Delete the specified iTwin */

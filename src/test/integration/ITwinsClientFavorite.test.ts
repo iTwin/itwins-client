@@ -231,7 +231,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     }
   });
 
-  it("should get a list of favorited project iTwins using all query scope", async () => {
+  it("should get favorited projects with explicit minimal result mode", async () => {
     /* CREATE THE ITWIN */
     // Arrange
     const newiTwin: ItwinCreate = {
@@ -263,10 +263,9 @@ describe("iTwinsClient Favorites Functionality", () => {
 
       expect(addFavoriteResponse.status).toBe(204);
 
-      /* VERIFY ITWIN IS IN FAVORITES WITH ALL QUERY SCOPE */
       const iTwinsResponse =
         await iTwinsAccessClient.getFavoritesITwins(accessToken, {
-          queryScope: "all",
+          resultMode: "minimal",
           subClass: "Project",
         });
 
@@ -286,7 +285,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     }
   });
 
-  it("should get a list of favorited project iTwins using all query scope (second test)", async () => {
+  it("should get favorited projects with representation mode and a subclass filter", async () => {
     /* CREATE THE ITWIN */
     // Arrange
     const newiTwin: ItwinCreate = {
@@ -318,10 +317,9 @@ describe("iTwinsClient Favorites Functionality", () => {
 
       expect(addFavoriteResponse.status).toBe(204);
 
-      /* VERIFY ITWIN IS IN FAVORITES WITH ALL QUERY SCOPE */
       const iTwinsResponse =
         await iTwinsAccessClient.getFavoritesITwins(accessToken, {
-          queryScope: "all",
+          resultMode: "representation",
           subClass: "Project",
         });
 
