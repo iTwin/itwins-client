@@ -14,8 +14,6 @@ import type {
   ITwinMinimalResponse,
   ITwinRepresentationResponse,
   ItwinUpdate,
-  MultiITwinMinimalResponse,
-  MultiITwinRepresentationResponse,
 } from "./types/ITwin.js";
 import type {
   ITwinExportMultiResponse,
@@ -23,7 +21,11 @@ import type {
   ITwinExportSingleResponse,
 } from "./types/ITwinExport.js";
 import type { ITwinImageResponse } from "./types/ITwinImage.js";
-import type { GetITwinsArgs, ITwinsBaseArgs, ITwinsGetQueryArg, ITwinsGetResponseHeader, ITwinsQueryArg } from "./types/ITwinsQueryArgs.js";
+import type {
+  ITwinsGetHeaderArgs,
+  ITwinsGetQueryArg,
+  ITwinsListResponse,
+} from "./types/ITwinsQueryArgs.js";
 import type {
   GetMultiRepositoryResourceMinimalResponse,
   GetMultiRepositoryResourceRepresentationResponse,
@@ -33,31 +35,30 @@ import type {
   NewRepositoryConfig,
   PostRepositoryResourceResponse,
   Repository,
-  ResourceGraphicsQueryType,
+  ResourceGraphicsQueryArgs,
   ResourceGraphicsResponse,
   SingleRepositoryResponse,
-  Version,
 } from "./types/Repository.js";
 import type { ParameterMapping } from "./types/typeUtils.js";
+
+/** Map only URL parameters, excluding all iTwin list headers. */
+type ITwinsQueryMapping<T> = ParameterMapping<Omit<T, keyof ITwinsGetHeaderArgs>>;
 
 /** Abstract class for accessing working with ITwins Service
  * @beta
  */
 export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   /**
-   * Maps the properties of {@link ITwinsQueryArg} to their corresponding query parameter names.
+   * Maps the query properties of {@link ITwinsGetQueryArg} to their URL parameter names.
    *
    * @remarks
-   * This mapping is used to translate internal property names to the expected parameter names
-   * when constructing iTwins queries. Properties mapped to empty strings are excluded from
-   * the query string as they should be sent as headers instead.
-   *
-   * The mapping includes both OData query parameters (prefixed with $) and iTwins-specific
-   * parameters for filtering and pagination.
+   * The iTwins, favorites, and recents endpoints share these filters and OData parameters
+   * for search, pagination, filtering, ordering, and field selection. {@link ITwinsQueryMapping} excludes the keys of
+   * {@link ITwinsGetHeaderArgs} so only URL parameters need mapping entries.
    *
    * @readonly
    */
-  protected static readonly iTwinsQueryParamMapping: ParameterMapping<ITwinsQueryArg> =
+  protected static readonly iTwinsQueryParamMapping: ITwinsQueryMapping<ITwinsGetQueryArg> =
     {
       subClass: "subClass",
       type: "type",
@@ -71,18 +72,17 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
       parentId: "parentId",
       iTwinAccountId: "iTwinAccountId",
       includeInactive: "includeInactive",
+      filter: "$filter",
+      orderby: "$orderby",
+      select: "$select",
     } as const;
 
   /**
-   * Maps the properties some of the {@link ODataQueryParams} to their corresponding query parameter names.
+   * Maps the search and pagination properties of {@link ODataQueryParams} to their URL parameter names.
    *
    * @remarks
-   * This mapping is used to translate internal property names to the expected parameter names
-   * when constructing iTwins queries. Properties mapped to empty strings are excluded from
-   * the query string as they should be sent as headers instead.
-   *
-   * The mapping includes both OData query parameters (prefixed with $) and iTwins-specific
-   * parameters for filtering and pagination.
+   * Repository resource queries use only `search`, `skip`, and `top`. This mapping adds
+   * the OData `$` prefix to produce `$search`, `$skip`, and `$top`.
    *
    * @readonly
    */
@@ -93,27 +93,6 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
     top: "$top",
     skip: "$skip",
     search: "$search",
-  } as const;
-
-  /**
-   * Maps the properties some of the {@link ODataQueryParams} and all of the {@link ITwinsQueryArg} to their corresponding query parameter names.
-   *
-   * @remarks
-   * This mapping is used to translate internal property names to the expected parameter names
-   * when constructing iTwins queries. Properties mapped to empty strings are excluded from
-   * the query string as they should be sent as headers instead.
-   *
-   * The mapping includes both OData query parameters (prefixed with $) and iTwins-specific
-   * parameters for filtering and pagination.
-   *
-   * @readonly
-   */
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  protected static readonly ITwinsGetQueryParamMapping: ParameterMapping<ITwinsGetQueryArg> = {
-    ...this.iTwinsQueryParamMapping,
-    filter: "$filter",
-    orderby: "$orderby",
-    select: "$select",
   } as const;
 
   /**
@@ -134,18 +113,15 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   } as const;
 
   /**
-   * Maps the properties of class and subclass to their corresponding query parameter names.
+   * Maps the properties of {@link ResourceGraphicsQueryArgs} to their URL parameter names.
    *
    * @remarks
-   * This mapping is used to translate internal property names to the expected parameter names
-   * when constructing repository queries.
+   * {@link BaseITwinsApiClient.getResourceGraphics} uses `type` to filter by graphics
+   * content type and `version` to request a specific iModel changeset. Both are optional.
    *
    * @readonly
    */
-  protected static readonly repositoryGraphicsParamMapping: ParameterMapping<{
-    type: ResourceGraphicsQueryType;
-    version: Version;
-  }> = {
+  protected static readonly repositoryGraphicsParamMapping: ParameterMapping<ResourceGraphicsQueryArgs> = {
     type: "type",
     version: "version",
   } as const;
@@ -206,14 +182,10 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<ITwinExportMultiResponse>>;
 
   /** Get favorites iTwins accessible to the user */
-  public abstract getFavoritesITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
+  public abstract getFavoritesITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
-  >;
+  ): Promise<ITwinsListResponse<T>>;
 
   /** Add iTwin to favorites */
   public abstract addITwinToFavorites(
@@ -242,14 +214,10 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<undefined>>;
 
   /** Get recently used iTwins for the current user, maximum 25 items ordered by most recent first */
-  public abstract getRecentUsedITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
+  public abstract getRecentUsedITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
-  >;
+  ): Promise<ITwinsListResponse<T>>;
 
   /** Get all global repositories with optional filtering by repository class and subClass identifiers.
    * @beta
@@ -349,7 +317,7 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
     accessToken: AccessToken,
     iTwinId: string,
     repositoryId: string,
-    repositoryResource: Pick<Repository, "id" | "displayName">
+    repositoryResource: Pick<GetRepositoryResourceMinimalResponse["resource"], "id" | "displayName" | "type">
   ): Promise<BentleyAPIResponse<PostRepositoryResourceResponse>>;
 
   /** Delete a repository resource from a repository */
@@ -414,7 +382,8 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
     accessToken: AccessToken,
     iTwinId: string,
     repositoryId: string,
-    resourceId: string
+    resourceId: string,
+    arg?: ResourceGraphicsQueryArgs
   ): Promise<BentleyAPIResponse<ResourceGraphicsResponse>>;
 
   /** Get graphics metadata for a repository resource using a capability URI */
@@ -436,15 +405,10 @@ export abstract class BaseITwinsApiClient extends BaseBentleyAPIClient {
   ): Promise<BentleyAPIResponse<undefined>>;
 
   /** Get iTwins */
-  public abstract getITwins<T extends GetITwinsArgs = GetITwinsArgs>(
+  public abstract getITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<
-      T["resultMode"] extends "representation" ? MultiITwinRepresentationResponse : MultiITwinMinimalResponse,
-      ITwinsGetResponseHeader
-    >
-  >;
+  ): Promise<ITwinsListResponse<T>>;
 
   /** Delete the specified iTwin */
   public abstract deleteItwin(

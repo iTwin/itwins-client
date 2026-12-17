@@ -62,6 +62,13 @@ describe("iTwinsClient Favorites Functionality", () => {
       expect(createdTwin).toBeDefined();
       expect(createdTwin?.class).toBe("Endeavor");
       expect(createdTwin?.subClass).toBe("Project");
+
+      const projected = await iTwinsAccessClient.getFavoritesITwins(accessToken, {
+        filter: "status eq 'Trial'",
+        select: "displayName",
+      });
+      expect(projected.status).toBe(200);
+      expect(projected.data?.iTwins).toContainEqual({ id: iTwinId, displayName: newiTwin.displayName });
     } finally {
       // Clean up - Remove from favorites and delete the test iTwin
       await iTwinsAccessClient.removeITwinFromFavorites(accessToken, iTwinId!);
@@ -231,7 +238,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     }
   });
 
-  it("should get favorited projects with explicit minimal result mode", async () => {
+  it("returns minimal favorite projects with all query scope and paging counts", async () => {
     /* CREATE THE ITWIN */
     // Arrange
     const newiTwin: ItwinCreate = {
@@ -266,14 +273,18 @@ describe("iTwinsClient Favorites Functionality", () => {
       const iTwinsResponse =
         await iTwinsAccessClient.getFavoritesITwins(accessToken, {
           resultMode: "minimal",
+          queryScope: "all",
+          maxReturn: 500,
           subClass: "Project",
         });
-
       // Assert
       expect(iTwinsResponse.status).toBe(200);
+      expect(iTwinsResponse.responseHeaders?.maxReturn).toBe(500);
+      expect(iTwinsResponse.responseHeaders?.totalCount).toBeGreaterThanOrEqual(iTwinsResponse.data!.iTwins.length);
       expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
       const createdTwin = iTwinsResponse.data!.iTwins.find(twin => twin.id === iTwinId);
       expect(createdTwin).toBeDefined();
+      expect(createdTwin?.status).toBe(newiTwin.status);
       expect(createdTwin?.class).toBe("Endeavor");
       expect(createdTwin?.subClass).toBe("Project");
     } finally {
@@ -399,7 +410,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     const iTwinsResponse =
       await iTwinsAccessClient.getFavoritesITwins(accessToken, {
         status: "Active",
-        includeInactive: true, // Should not be used together with status
+        includeInactive: true,
       });
 
     // Assert

@@ -2,8 +2,9 @@
 * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
 * See LICENSE.md in the project root for license terms and full copyright notice.
 *--------------------------------------------------------------------------------------------*/
-import type { ODataQueryParams, ResultMode } from "./CommonApiTypes.js";
-import type { ITwinSubClass } from "./ITwin.js";
+import type { BentleyAPIResponse, ODataQueryParams, ResultMode } from "./CommonApiTypes.js";
+import type { ITwinRepresentation, ITwinSubClass, MultiITwinMinimalResponse, MultiITwinRepresentationResponse } from "./ITwin.js";
+import type { Links } from "./links.js";
 
 /**
  * Base set of query arguments for iTwins API operations
@@ -12,6 +13,7 @@ export interface ITwinsQueryArg extends ITwinsQueryArgsApi {
   subClass?: ITwinSubClass;
   status?: string;
   type?: string;
+  /** Omit when using `status` or filtering by status. The service rejects even `false` in that case. */
   includeInactive?: boolean;
   displayName?: string;
   // eslint-disable-next-line id-denylist
@@ -23,53 +25,60 @@ export interface ITwinsQueryArg extends ITwinsQueryArgsApi {
 /**
  * API-level query arguments for iTwins operations.
  *
- * These parameters control paging and search.
+ * These parameters control paging, search, result mode, scope, and the total result limit.
  *
  * @public
  */
-export type ITwinsQueryArgsApi = Pick<ODataQueryParams, "search" | "skip" | "top">;
+export interface ITwinsQueryArgsApi extends Pick<ODataQueryParams, "search" | "skip" | "top">, ITwinsGetHeaderArgs {}
 
 /** Request headers shared by all iTwin list operations. */
-export interface ITwinsBaseHeaderArgs {
+export interface ITwinsGetHeaderArgs {
   /** Controls the level of detail in the response (minimal or representation) */
   resultMode?: ResultMode;
-}
-
-/** Request headers supported by getITwins. */
-export interface ITwinsGetHeaderArgs extends ITwinsBaseHeaderArgs {
   /** Limits the scope of the query (memberOfItwin, all, OrganizationAdmin) */
   queryScope?: ITwinQueryScope;
-  /** The maximum number of iTwins that will be returned from the query */
-  maxReturn?: MaxReturn;
+  /**
+   * Maximum number of iTwins across all pages, unlike `$top`, which limits a single page.
+   * Specify an integer from 1 to 10,000 or omit it to use the server's configured default.
+   * Setting a lower value can improve query performance.
+   */
+  maxReturn?: number;
 }
 
-/** Paging metadata returned by getITwins. */
-export type ITwinsGetResponseHeader = Pick<ITwinsGetHeaderArgs, "maxReturn"> & {
+/** Paging metadata available when both `X-Total-Count` and `X-Max-Return` are readable and valid. */
+export interface ITwinsGetResponseHeader {
   /** Matching iTwins across all pages, capped by maxReturn regardless of $top. */
   totalCount: number;
-};
+  /** Effective limit reported by the server, including when no limit was requested. */
+  maxReturn: number;
+}
 
 /**
- * Extended query arguments for iTwins GET operations with additional OData query capabilities.
+ * Options shared by getITwins, favorites, and recently used iTwins.
  *
  * Combines the base iTwins query arguments with advanced OData filtering, ordering, and field selection.
+ * When using `select`, only `id` and the requested fields are returned, regardless of result mode.
  */
 export type ITwinsGetQueryArg = ITwinsQueryArg & Pick<ODataQueryParams, "filter" | "orderby" | "select">;
 
-/** Options for favorites and recently used iTwins. */
-export type ITwinsBaseArgs = ITwinsQueryArg & ITwinsBaseHeaderArgs;
+/** With `select`, only `id` is guaranteed, regardless of result mode. */
+interface SelectedPage {
+  iTwins: (Pick<ITwinRepresentation, "id"> & Partial<ITwinRepresentation>)[];
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  _links: Links;
+}
 
-/** Options for getITwins. */
-export type GetITwinsArgs = ITwinsGetQueryArg & ITwinsGetHeaderArgs;
+/** All three list methods return the same paging headers and a page shaped by the request. */
+export type ITwinsListResponse<T extends ITwinsGetQueryArg> = BentleyAPIResponse<
+  T extends ITwinsGetQueryArg & { select?: undefined }
+    ? T["resultMode"] extends "representation"
+      ? MultiITwinRepresentationResponse
+      : MultiITwinMinimalResponse
+    : SelectedPage,
+  ITwinsGetResponseHeader
+>;
 
 /**
  * Optional query scope. MemberOfITwin is the default. This is used to expand the scope of the query to all iTwins you have access to, not just ones that you are a member of, which only applies to organization administrators.
  */
 export type ITwinQueryScope = "memberOfItwin" | "all" | "OrganizationAdmin";
-
-/**
-  * The maximum number of iTwins that will be returned from the query. The default value is 1000 but you can set this to any number between 1 and 10,000.
-  * Setting a lower value can improve query performance. Do not confuse this with $top. $top controls the size of a single page.
-  * MaxReturn controls the total count returned from all pages combined.
- */
-export type MaxReturn = number;

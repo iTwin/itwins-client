@@ -18,8 +18,6 @@ import type {
   ITwinMinimalResponse,
   ITwinRepresentationResponse,
   ItwinUpdate,
-  MultiITwinMinimalResponse,
-  MultiITwinRepresentationResponse,
 } from "./types/ITwin.js";
 import type {
   ITwinExportMultiResponse,
@@ -28,12 +26,11 @@ import type {
 } from "./types/ITwinExport.js";
 import type { ITwinImageResponse } from "./types/ITwinImage.js";
 import type {
-  GetITwinsArgs,
   ITwinQueryScope,
-  ITwinsBaseArgs,
   ITwinsGetHeaderArgs,
+  ITwinsGetQueryArg,
   ITwinsGetResponseHeader,
-  MaxReturn,
+  ITwinsListResponse,
 } from "./types/ITwinsQueryArgs.js";
 import type {
   GetMultiRepositoryResourceMinimalResponse,
@@ -44,10 +41,9 @@ import type {
   NewRepositoryConfig,
   PostRepositoryResourceResponse,
   Repository,
-  ResourceGraphicsQueryType,
+  ResourceGraphicsQueryArgs,
   ResourceGraphicsResponse,
   SingleRepositoryResponse,
-  Version,
 } from "./types/Repository.js";
 
 /** Read decimal counts without treating missing or empty headers as zero. */
@@ -60,10 +56,9 @@ function parseCount(value: string | null): number | undefined {
 /** Parse the paging metadata exposed by the iTwins query. */
 function parseITwinsHeaders(headers: Headers): ITwinsGetResponseHeader | undefined {
   const totalCount = parseCount(headers.get("X-Total-Count"));
-  if (totalCount === undefined) return undefined;
-
   const maxReturn = parseCount(headers.get("X-Max-Return"));
-  return maxReturn === undefined ? { totalCount } : { totalCount, maxReturn };
+  if (totalCount === undefined || maxReturn === undefined || maxReturn === 0) return undefined;
+  return { totalCount, maxReturn };
 }
 
 /** Client API to access the iTwins service.
@@ -120,29 +115,28 @@ export class ITwinsClient extends BaseITwinsApiClient {
 
   /** Get favorites iTwins accessible to the user
    * @param accessToken The client access token string
-   * @param arg Optional query arguments, for paging, searching, and filtering
-   * @returns Array of iTwins, may be empty, if no favorites
+   * @param arg Optional filters, paging, result mode, query scope, and maximum return count
+   * @returns A page of favorites with responseHeaders.totalCount when available
    * @example
    * ```typescript
-   * // Returns MultiITwinMinimalResponse
+   * // Minimal favorites
    * const minimal = await client.getFavoritesITwins(token, { resultMode: "minimal" });
    *
-   * // Returns MultiITwinRepresentationResponse
+   * // Full favorites
    * const detailed = await client.getFavoritesITwins(token, { resultMode: "representation" });
    *
-   * // Defaults to minimal when no resultMode specified
-   * const defaultResult = await client.getFavoritesITwins(token);
+   * // Defaults to minimal. The count includes matches beyond the first page.
+   * const favorites = await client.getFavoritesITwins(token, {
+   *   queryScope: "all", filter: "status eq 'Active'", orderby: "displayName asc", top: 10,
+   * });
+   * const total = favorites.responseHeaders?.totalCount;
    * ```
    */
-  public async getFavoritesITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
+  public async getFavoritesITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
-  > {
-    const headers = this.getResultModeHeaders(arg?.resultMode);
+  ): Promise<ITwinsListResponse<T>> {
+    const headers = this.getHeaders(arg);
     const url = `${this._baseUrl}/favorites/?${this.getQueryStringArg(
       ITwinsClient.iTwinsQueryParamMapping,
       arg ?? {}
@@ -153,7 +147,9 @@ export class ITwinsClient extends BaseITwinsApiClient {
       "GET",
       url,
       undefined,
-      headers
+      headers,
+      false,
+      parseITwinsHeaders
     );
   }
 
@@ -244,37 +240,34 @@ export class ITwinsClient extends BaseITwinsApiClient {
   /** Get recently used iTwins for the current user
    *
    * Retrieves a list of recently used iTwins for the calling user. A user can only have 25 recently used iTwins.
-   * They are returned in order with the most recently used iTwin first in the list.
+   * The most recently used iTwin is first unless `orderby` specifies another order.
    *
    * iTwins with status=Inactive are not returned by default. This improves query performance and reduces clutter
    * in user interfaces by filtering out unused iTwins. You should still provide a way for users to see their
    * Inactive iTwins if they request them. In the API, you can do this by setting the status parameter or by
-   * using the includeInactive parameter.
+   * using the includeInactive parameter, but not both.
    *
    * @param accessToken The client access token string
-   * @param arg Optional query arguments, for paging, searching, and filtering (including status and includeInactive)
-   * @returns Promise that resolves with an array of recently used iTwins (maximum 25), ordered by most recent first
+   * @param arg Optional filters, paging, result mode, query scope, and maximum return count
+   * @returns Recently used iTwins (maximum 25) with responseHeaders.totalCount when available
    * @example
    * ```typescript
-   * // Returns MultiITwinMinimalResponse
+   * // Minimal recently used iTwins
    * const minimal = await client.getRecentUsedITwins(token, { resultMode: "minimal" });
    *
-   * // Returns MultiITwinRepresentationResponse
+   * // Full recently used iTwins
    * const detailed = await client.getRecentUsedITwins(token, { resultMode: "representation" });
    *
-   * // Defaults to minimal when no resultMode specified
-   * const defaultResult = await client.getRecentUsedITwins(token);
+   * // Defaults to minimal. Request the five most recent iTwins and cap the total at 20.
+   * const recents = await client.getRecentUsedITwins(token, { select: "id,displayName", top: 5, maxReturn: 20 });
+   * const total = recents.responseHeaders?.totalCount;
    * ```
    */
-  public async getRecentUsedITwins<T extends ITwinsBaseArgs = ITwinsBaseArgs>(
+  public async getRecentUsedITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<T["resultMode"] extends "representation"
-      ? MultiITwinRepresentationResponse
-      : MultiITwinMinimalResponse>
-  > {
-    const headers = this.getResultModeHeaders(arg?.resultMode);
+  ): Promise<ITwinsListResponse<T>> {
+    const headers = this.getHeaders(arg);
     let url = `${this._baseUrl}/recents`;
     const query = this.getQueryStringArg(
       ITwinsClient.iTwinsQueryParamMapping,
@@ -286,7 +279,9 @@ export class ITwinsClient extends BaseITwinsApiClient {
       "GET",
       url,
       undefined,
-      headers
+      headers,
+      false,
+      parseITwinsHeaders
     );
   }
 
@@ -532,7 +527,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * @param accessToken - The client access token string for authorization
    * @param iTwinId - The id of the iTwin that contains the repository
    * @param repositoryId - The id of the repository to add the resource to
-   * @param repositoryResource - The repository resource to create with required id and displayName properties
+   * @param repositoryResource - The resource id, displayName, and optional type
    * @returns Promise that resolves with the created repository resource details
    *
    * @beta
@@ -541,7 +536,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
     accessToken: AccessToken,
     iTwinId: string,
     repositoryId: string,
-    repositoryResource: Pick<Repository, "id" | "displayName">
+    repositoryResource: Pick<GetRepositoryResourceMinimalResponse["resource"], "id" | "displayName" | "type">
   ): Promise<BentleyAPIResponse<PostRepositoryResourceResponse>> {
     const url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources`;
     return this.sendGenericAPIRequest(
@@ -803,6 +798,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * @param iTwinId - The iTwin identifier
    * @param repositoryId - The repository identifier
    * @param resourceId - The resource identifier
+   * @param arg - Optional iModel version and graphics content type filters
    * @returns Promise that resolves with graphics metadata including content type, URI, and authentication
    * @example
    * ```typescript
@@ -841,7 +837,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
     iTwinId: string,
     repositoryId: string,
     resourceId: string,
-    arg?: { version?: Version; type?: ResourceGraphicsQueryType;}
+    arg?: ResourceGraphicsQueryArgs
   ): Promise<BentleyAPIResponse<ResourceGraphicsResponse>> {
     const url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources/${resourceId}/graphics?${this.getQueryStringArg(
       ITwinsClient.repositoryGraphicsParamMapping,
@@ -881,10 +877,10 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * if (graphicsUri) {
    *   const graphics = await client.getResourceGraphicsByUri(token, graphicsUri);
    *
-   *   if (graphics.data) {
-   *     console.log('Graphics content type:', graphics.data.graphics.contentType);
-   *     console.log('Graphics URI:', graphics.data.graphics.uri);
-   *   }
+   *   graphics.data?.graphics.forEach((graphic) => {
+   *     console.log('Graphics content type:', graphic.type);
+   *     console.log('Graphics URI:', graphic.uri);
+   *   });
    * }
    * ```
    * @beta
@@ -937,28 +933,26 @@ export class ITwinsClient extends BaseITwinsApiClient {
    * @returns A page of iTwins and, when available, responseHeaders.totalCount capped by the server's maxReturn.
    * @example
    * ```typescript
-   * // Returns MultiITwinMinimalResponse
+   * // Minimal iTwins
    * const minimal = await client.getITwins(token, { resultMode: "minimal", search: "test" });
    *
-   * // Returns MultiITwinRepresentationResponse
+   * // Full iTwins
    * const detailed = await client.getITwins(token, { resultMode: "representation", filter: "type eq 'Project'" });
    *
-   * // Defaults to minimal when no resultMode specified
-   * const defaultResult = await client.getITwins(token);
+   * // Defaults to minimal. top limits the page size; maxReturn caps the count across pages.
+   * const page = await client.getITwins(token, { top: 25, maxReturn: 500 });
+   * const pageSize = page.data?.iTwins.length;
+   * const total = page.responseHeaders?.totalCount;
+   * const limit = page.responseHeaders?.maxReturn;
    * ```
    */
-  public async getITwins<T extends GetITwinsArgs = GetITwinsArgs>(
+  public async getITwins<T extends ITwinsGetQueryArg = ITwinsGetHeaderArgs>(
     accessToken: AccessToken,
     arg?: T
-  ): Promise<
-    BentleyAPIResponse<
-      T["resultMode"] extends "representation" ? MultiITwinRepresentationResponse : MultiITwinMinimalResponse,
-      ITwinsGetResponseHeader
-    >
-  > {
+  ): Promise<ITwinsListResponse<T>> {
     const headers = this.getHeaders(arg);
     const url = `${this._baseUrl}/?${this.getQueryStringArg(
-      ITwinsClient.ITwinsGetQueryParamMapping,
+      ITwinsClient.iTwinsQueryParamMapping,
       arg ?? {}
     )}`;
 
@@ -1062,7 +1056,7 @@ export class ITwinsClient extends BaseITwinsApiClient {
   }
 
   /**
-   * Format the request headers for getITwins.
+   * Format the request headers for iTwin list operations.
    */
   protected getHeaders(arg?: ITwinsGetHeaderArgs): Record<string, string> {
     return {
@@ -1102,15 +1096,13 @@ export class ITwinsClient extends BaseITwinsApiClient {
 
   /**
    * Format max return parameter into a headers entry
-   * @param maxReturn (Optional) Maximum number of iTwins to return, defaults to 1000
-   * @returns Headers object with x-max-return header
+   * @param maxReturn Optional maximum number of iTwins across all pages
+   * @returns The `X-Max-Return` header when specified, otherwise no header so the server applies its default
    * @protected
    */
   protected getMaxReturnHeaders(
-    maxReturn?: MaxReturn
+    maxReturn?: number
   ): Record<string, string> {
-    return {
-      "x-max-return": maxReturn?.toString() ?? "1000",
-    };
+    return maxReturn === undefined ? {} : { "x-max-return": maxReturn.toString() };
   }
 }

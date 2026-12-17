@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 /* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 import type { AccessToken } from "@itwin/core-bentley";;
-import { beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import type { BentleyAPIResponse } from "../../types/CommonApiTypes";
 import type { ItwinCreate, ITwinMinimal, ITwinRepresentation, ITwinRepresentationResponse, ITwinSubClass } from "../../types/ITwin";
@@ -106,6 +106,8 @@ describe("iTwinsClient", () => {
 
     // Assert
     expect(iTwinsResponse.status).toBe(200);
+    expect(iTwinsResponse.responseHeaders?.maxReturn).toBeGreaterThan(0);
+    expect(iTwinsResponse.responseHeaders?.totalCount).toBeLessThanOrEqual(iTwinsResponse.responseHeaders!.maxReturn);
     expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
     expect(iTwinsResponse.data?._links).toBeDefined();
     expect(iTwinsResponse.data?._links?.self).toBeDefined();
@@ -529,16 +531,17 @@ describe("iTwinsClient", () => {
     expect(iTwinsResponse.data?._links).toBeDefined();
     expect(iTwinsResponse.data?._links?.self).toBeDefined();
 
-    iTwins.forEach((actualiTwin) => {
+    const names = iTwins.map((actualiTwin) => {
       expect(actualiTwin.status).toBe("Active");
       expect(actualiTwin.subClass).toBe("Project");
       expect(actualiTwin.id).toBeDefined();
-      expect(actualiTwin.displayName).toBeDefined();
+      assert.isDefined(actualiTwin.displayName);
+      return actualiTwin.displayName;
     });
 
     // Verify ascending order by displayName
-    for (let i = 1; i < iTwins.length; i++) {
-      expect(iTwins[i].displayName.localeCompare(iTwins[i - 1].displayName)).toBeGreaterThanOrEqual(0);
+    for (let i = 1; i < names.length; i++) {
+      expect(names[i].localeCompare(names[i - 1])).toBeGreaterThanOrEqual(0);
     }
   });
 

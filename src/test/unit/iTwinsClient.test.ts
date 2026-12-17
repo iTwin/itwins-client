@@ -2,15 +2,16 @@
  * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
-import type { GetITwinsArgs } from "../../types/ITwinsQueryArgs";
+import type { ITwinMinimal, ITwinRepresentation } from "../../types/ITwin";
+import type { ITwinsGetQueryArg } from "../../types/ITwinsQueryArgs";
 
 /**
  * Test subclass to expose protected methods for unit testing
  */
 class TestableiTwinsClient extends ITwinsClient {
-  public testGetHeaders(arg?: GetITwinsArgs) {
+  public testGetHeaders(arg?: ITwinsGetQueryArg) {
     return this.getHeaders(arg);
   }
 
@@ -68,6 +69,41 @@ describe("iTwin list requests", () => {
     globalThis.fetch = originalFetch;
   });
 
+  it("preserves result mode without select and guarantees only id with select", async () => {
+    globalThis.fetch = async () => Response.json({ iTwins: [] });
+    const client = new ITwinsClient();
+    const minimal = await client.getITwins("Bearer test");
+    const full = await client.getITwins("Bearer test", { resultMode: "representation" });
+    const selected = await client.getFavoritesITwins("Bearer test", {
+      resultMode: "representation",
+      select: "displayName,createdDateTime" as const,
+    });
+    const options: ITwinsGetQueryArg = { select: "displayName" };
+    const dynamic = await client.getRecentUsedITwins("Bearer test", options);
+
+    expectTypeOf(minimal.data!.iTwins).toEqualTypeOf<ITwinMinimal[]>();
+    expectTypeOf(full.data!.iTwins).toEqualTypeOf<ITwinRepresentation[]>();
+    expectTypeOf(selected.data!.iTwins).toExtend<{ id: string }[]>();
+    expectTypeOf(selected.data!.iTwins).not.toExtend<{ displayName: string }[]>();
+    expectTypeOf(dynamic.data!.iTwins).toExtend<{ id: string }[]>();
+    expectTypeOf(dynamic.data!.iTwins).not.toExtend<{ displayName: string }[]>();
+  });
+
+  it("omits X-Max-Return and exposes the server's default when no limit is requested", async () => {
+    let sentHeaders: Headers | undefined;
+    globalThis.fetch = async (_input, init) => {
+      sentHeaders = new Headers(init?.headers);
+      return Response.json({ iTwins: [] }, {
+        headers: { "X-Total-Count": "0", "X-Max-Return": "250" },
+      });
+    };
+
+    const result = await new ITwinsClient().getITwins("Bearer test");
+
+    expect(sentHeaders?.has("X-Max-Return")).toBe(false);
+    expect(result.responseHeaders).toEqual({ totalCount: 0, maxReturn: 250 });
+  });
+
   it("returns the server's counts independently of page size and requested limit", async () => {
     globalThis.fetch = async () => Response.json({ iTwins: [{ id: "one" }] }, {
       headers: { "X-Total-Count": "42", "X-Max-Return": "100" },
@@ -80,19 +116,22 @@ describe("iTwin list requests", () => {
   });
 
   it.each([
-    ["0", { totalCount: 0 }],
-    ["", undefined],
-    ["1.5", undefined],
-    [null, undefined],
-  ] as const)("handles X-Total-Count %s without requiring X-Max-Return", async (value, expected) => {
+    ["", "250"],
+    ["1.5", "250"],
+    [null, "250"],
+    ["1", null],
+    ["1", "invalid"],
+    ["0", "0"],
+  ] as const)("omits invalid paging metadata for X-Total-Count %s and X-Max-Return %s", async (count, limit) => {
     const headers = new Headers();
-    if (value !== null) headers.set("X-Total-Count", value);
+    if (count !== null) headers.set("X-Total-Count", count);
+    if (limit !== null) headers.set("X-Max-Return", limit);
     globalThis.fetch = async () => Response.json({ iTwins: [] }, { headers });
 
     const result = await new ITwinsClient().getITwins("Bearer test");
 
     expect(result.status).toBe(200);
-    expect(result.responseHeaders).toEqual(expected);
+    expect(result.responseHeaders).toBeUndefined();
   });
 
   it.each(["getITwins", "getFavoritesITwins", "getRecentUsedITwins"] as const)(
@@ -106,18 +145,25 @@ describe("iTwin list requests", () => {
         return Response.json({ iTwins: [] });
       };
 
-      const args = { top: 25, resultMode: "representation", queryScope: "OrganizationAdmin", maxReturn: 500 } as const;
-      const client = new ITwinsClient();
-      if (method === "getITwins") {
-        await client.getITwins("Bearer test", args);
-      } else {
-        await client[method]("Bearer test", args);
-      }
+      await new ITwinsClient()[method]("Bearer test", {
+        top: 25,
+        resultMode: "representation",
+        queryScope: "OrganizationAdmin",
+        maxReturn: 500,
+        filter: "status eq 'Active'",
+        orderby: "displayName asc",
+        select: "id,displayName",
+      });
 
-      expect(Object.fromEntries(query)).toEqual({ $top: "25" });
+      expect(Object.fromEntries(query)).toEqual({
+        $top: "25",
+        $filter: "status eq 'Active'",
+        $orderby: "displayName asc",
+        $select: "id,displayName",
+      });
       expect(headers.get("prefer")).toBe("return=representation");
-      expect(headers.get("x-itwin-query-scope")).toBe(method === "getITwins" ? "OrganizationAdmin" : null);
-      expect(headers.get("x-max-return")).toBe(method === "getITwins" ? "500" : null);
+      expect(headers.get("x-itwin-query-scope")).toBe("OrganizationAdmin");
+      expect(headers.get("x-max-return")).toBe("500");
     }
   );
 });
@@ -252,7 +298,7 @@ describe("ITwinsClient - Header Generation", () => {
       });
 
       // Should only have the header fields
-      expect(Object.keys(headers).sort()).toEqual(["prefer", "x-itwin-query-scope", "x-max-return"]);
+      expect(Object.keys(headers).sort()).toEqual(["prefer", "x-itwin-query-scope"]);
     });
 
     it("should return new object each time (not cached)", () => {
@@ -337,7 +383,7 @@ describe("ITwinsClient - Header Generation", () => {
     });
 
     it("should not mutate input arguments", () => {
-      const arg: GetITwinsArgs = {
+      const arg: ITwinsGetQueryArg = {
         queryScope: "all",
         resultMode: "representation"
       };
@@ -357,7 +403,6 @@ describe("ITwinsClient - Header Generation", () => {
 
       expect(headers).toEqual({
         "x-itwin-query-scope": "memberOfItwin",
-        "x-max-return": "1000",
         prefer: "return=minimal"
       });
     });

@@ -29,10 +29,12 @@ export interface RequestConfig {
  * @template T The type of data returned in the response
  * @template THeaders The headers parsed by the endpoint, if supported
  */
-export interface BentleyAPIResponse<T, THeaders = undefined> {
+export interface BentleyAPIResponse<T, THeaders = unknown> {
+  /** Parsed response body, separate from HTTP headers. */
   data?: T;
   status: number;
   error?: ApimError;
+  /** Parsed metadata from a successful response. Omitted if the endpoint has no parser or the required headers are unavailable or invalid. */
   responseHeaders?: THeaders;
 }
 

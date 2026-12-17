@@ -193,12 +193,6 @@ describe("BaseITwinsApiClient - Query Parameter Building", () => {
       expect(mapping.search).toBe("$search");
     });
 
-    it("should have ITwinsGetQueryParamMapping as static property", () => {
-      const mapping = (BaseITwinsApiClient as any).ITwinsGetQueryParamMapping;
-      expect(mapping).toBeDefined();
-      expect(mapping).toHaveProperty("search");
-    });
-
     it("should have repositoryParamMapping as static property", () => {
       const mapping = (BaseITwinsApiClient as any).repositoryParamMapping;
       expect(mapping).toBeDefined();

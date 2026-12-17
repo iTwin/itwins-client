@@ -444,6 +444,7 @@ async function manageRepositoryResources(): Promise<void> {
   // Create a repository resource
   const newResource = {
     id: "resource-identifier",
+    type: "POLYGON",
     displayName: "My Geographic Resource"
   };
 
@@ -572,28 +573,28 @@ async function getDetailedRepositoryResources(): Promise<void> {
 
 ### Enhanced OData Query
 
+`getITwins`, `getFavoritesITwins`, and `getRecentUsedITwins` support `filter`, `orderby`, and `select`.
+With `select`, only `id` and the requested fields are returned, even in representation mode.
+TypeScript treats all fields except `id` as optional when using `select`.
+If you specify `status` directly or in `filter`, omit `includeInactive` entirely. Even `includeInactive: false` conflicts with a status filter.
+
 ```typescript
 import type { AccessToken } from "@itwin/core-bentley";
 import { ITwinsClient } from "@itwin/itwins-client";
-import type {
-  BentleyAPIResponse,
-  MultiITwinRepresentationResponse,
-} from "@itwin/itwins-client";
 
 /** Function that demonstrates enhanced query capabilities with OData parameters. */
 async function advancedQuery(): Promise<void> {
   const iTwinsClient: ITwinsClient = new ITwinsClient();
   const accessToken: AccessToken = { /* get_access_token_logic_here */ };
 
-  const iTwinsResponse: BentleyAPIResponse<MultiITwinRepresentationResponse> =
-    await iTwinsClient.getITwins(accessToken, {
-      subClass: "Project",
-      resultMode: "representation",
-      filter: "status eq 'Active'",
-      orderby: "displayName asc",
-      select: "id,displayName,status,createdDateTime",
-      top: 10,
-    });
+  const iTwinsResponse = await iTwinsClient.getITwins(accessToken, {
+    subClass: "Project",
+    resultMode: "representation",
+    filter: "status eq 'Active'",
+    orderby: "displayName asc",
+    select: "id,displayName,status,createdDateTime",
+    top: 10,
+  });
 
   // Access iTwins data
   const iTwins = iTwinsResponse.data!.iTwins;
@@ -840,37 +841,16 @@ async function getResourceGraphics(): Promise<void> {
     return;
   }
 
-  const graphics = graphicsResponse.data!.graphics;
-  console.log(`Graphics Content Type: ${graphics.contentType}`);
-  console.log(`Graphics URI: ${graphics.uri}`);
-
-  // Display authentication information
-  if (graphics.authentication) {
-    console.log(`Authentication Type: ${graphics.authentication.type}`);
-
-    switch (graphics.authentication.type) {
-      case "ApiKey-Authentication":
-        console.log(`  Header: ${graphics.authentication.header}`);
-        console.log(`  Query Parameter: ${graphics.authentication.query}`);
-        break;
-
-      case "OAuth2AuthCodePKCE-Authentication":
-        console.log(`  Authorization Endpoint: ${graphics.authentication.authorizationEndpoint}`);
-        console.log(`  Token Endpoint: ${graphics.authentication.tokenEndpoint}`);
-        console.log(`  Client ID: ${graphics.authentication.clientId}`);
-        break;
-
-      case "Basic-Authentication":
-        console.log("  Basic authentication required");
-        break;
+  graphicsResponse.data?.graphics.forEach((graphic) => {
+    console.log(`Graphics Content Type: ${graphic.type}`);
+    console.log(`Graphics URI: ${graphic.uri}`);
+    if (graphic.authentication) {
+      console.log(`Authentication Type: ${graphic.authentication.type}`);
     }
-  }
-
-  // Display provider configuration (e.g., for CesiumJS)
-  if (graphics.provider) {
-    console.log(`Provider Name: ${graphics.provider.name}`);
-    console.log("Provider Options:", JSON.stringify(graphics.provider.options, null, 2));
-  }
+    if (graphic.provider) {
+      console.log(`Provider Name: ${graphic.provider.name}`);
+    }
+  });
 }
 ```
 
@@ -1042,21 +1022,8 @@ async function getResourceGraphicsByIds(): Promise<void> {
     if (graphic.authentication) {
       console.log(`  Authentication Type: ${graphic.authentication.type}`);
 
-      switch (graphic.authentication.type) {
-        case "apiKey":
-          console.log(`    Header/Query: ${graphic.authentication.headerOrQueryParameter}`);
-          console.log(`    Value: ${graphic.authentication.value}`);
-          break;
-        case "basic":
-          console.log(`    Username: ${graphic.authentication.username}`);
-          // Password would be stored securely, not logged
-          break;
-        case "oauth2AuthCodePKCE":
-          console.log(`    Client ID: ${graphic.authentication.clientId}`);
-          console.log(`    Auth URL: ${graphic.authentication.authorizationUrl}`);
-          console.log(`    Token URL: ${graphic.authentication.tokenUrl}`);
-          console.log(`    Scopes: ${graphic.authentication.scopes?.join(", ")}`);
-          break;
+      if (graphic.authentication.type !== "Basic") {
+        console.log(`    Header or query parameter name: ${graphic.authentication.key}`);
       }
     }
 
@@ -1117,7 +1084,7 @@ async function getResourceGraphicsByUri(): Promise<void> {
   const resource = resourceResponse.data!.resource;
 
   // Check if the resource has a graphics capability link
-  const graphicsLink = resource._links?.graphics?.href;
+  const graphicsLink = resource.capabilities?.graphics?.uri;
 
   if (!graphicsLink) {
     console.log("This resource does not support graphics capabilities");
@@ -1182,48 +1149,16 @@ async function handleGraphicsAuthentication(): Promise<void> {
       return;
     }
 
-    switch (graphic.authentication.type) {
-      case "apiKey":
-        // Add API key as header or query parameter
-        const param = graphic.authentication.headerOrQueryParameter;
-        const value = graphic.authentication.value;
-
-        if (graphic.authentication.location === "header") {
-          console.log(`Add header: ${param}: ${value}`);
-          // fetch(graphic.uri, { headers: { [param]: value } });
-        } else {
-          console.log(`Add query parameter: ${param}=${value}`);
-          // const url = new URL(graphic.uri);
-          // url.searchParams.set(param, value);
-          // fetch(url.toString());
-        }
+    const auth = graphic.authentication;
+    switch (auth.type) {
+      case "Header":
+        console.log(`Required header: ${auth.key}`);
         break;
-
-      case "basic":
-        // Use HTTP Basic Authentication
-        const username = graphic.authentication.username;
-        const password = graphic.authentication.password;
-        const credentials = btoa(`${username}:${password}`);
-        console.log(`Add Authorization header: Basic ${credentials}`);
-        // fetch(graphic.uri, {
-        //   headers: { 'Authorization': `Basic ${credentials}` }
-        // });
+      case "QueryParameter":
+        console.log(`Required query parameter: ${auth.key}`);
         break;
-
-      case "oauth2AuthCodePKCE":
-        // Implement OAuth2 Authorization Code flow with PKCE
-        console.log("OAuth2 PKCE required:");
-        console.log(`  Client ID: ${graphic.authentication.clientId}`);
-        console.log(`  Auth URL: ${graphic.authentication.authorizationUrl}`);
-        console.log(`  Token URL: ${graphic.authentication.tokenUrl}`);
-        console.log(`  Scopes: ${graphic.authentication.scopes?.join(", ")}`);
-
-        // This requires a multi-step OAuth2 flow:
-        // 1. Generate PKCE code verifier and challenge
-        // 2. Redirect user to authorizationUrl with challenge
-        // 3. Handle callback with authorization code
-        // 4. Exchange code for access token at tokenUrl
-        // 5. Use access token to fetch graphics
+      case "Basic":
+        console.log("HTTP Basic authentication required");
         break;
     }
   });
@@ -1495,10 +1430,6 @@ async function manageImages(): Promise<void> {
 ```typescript
 import type { AccessToken } from "@itwin/core-bentley";
 import { ITwinsClient } from "@itwin/itwins-client";
-import type {
-  BentleyAPIResponse,
-  MultiITwinMinimalResponse,
-} from "@itwin/itwins-client";
 
 /** Function that demonstrates favorites and recents management. */
 async function manageFavoritesAndRecents(): Promise<void> {
@@ -1512,17 +1443,16 @@ async function manageFavoritesAndRecents(): Promise<void> {
   // Add to recents
   await iTwinsClient.addITwinToMyRecents(accessToken, iTwinId);
 
-  // Get favorite iTwins
-  const favoritesResponse: BentleyAPIResponse<MultiITwinMinimalResponse> =
-    await iTwinsClient.getFavoritesITwins(accessToken, { subClass: "Project" });
+  // top limits the page size; maxReturn caps the count across pages.
+  const options = { queryScope: "all", top: 10, maxReturn: 100 } as const;
+  const favorites = await iTwinsClient.getFavoritesITwins(accessToken, {
+    ...options,
+    subClass: "Project",
+  });
+  const recents = await iTwinsClient.getRecentUsedITwins(accessToken, options);
 
-  console.log("Favorite iTwins:", favoritesResponse.data!.iTwins.length);
-
-  // Get recent iTwins
-  const recentsResponse: BentleyAPIResponse<MultiITwinMinimalResponse> =
-    await iTwinsClient.getRecentUsedITwins(accessToken);
-
-  console.log("Recent iTwins:", recentsResponse.data!.iTwins.length);
+  console.log("Favorite project count:", favorites.responseHeaders?.totalCount);
+  console.log("Recent iTwin count:", recents.responseHeaders?.totalCount);
 
   // Remove from favorites
   await iTwinsClient.removeITwinFromFavorites(accessToken, iTwinId);

@@ -23,6 +23,8 @@ export interface ITwinMinimal {
   number?: string;
   /** Account identifier associated with this iTwin */
   iTwinAccountId?: string;
+  /** Current status of the iTwin */
+  status?: ITwinStatus;
 }
 
 /**
@@ -31,8 +33,6 @@ export interface ITwinMinimal {
 export interface ITwinRepresentation extends ITwinMinimal {
   /** Geographic location of the data center hosting this iTwin */
   dataCenterLocation?: string;
-  /** Current status of the iTwin */
-  status?: ITwinStatus;
   /** Identifier of the parent iTwin in hierarchical relationships */
   parentId?: string;
   /** IANA timezone identifier for the iTwin's geographic location */
@@ -130,4 +130,4 @@ export type ItwinCreate =
 /**
  * Type for updating existing iTwins.
  */
-export type ItwinUpdate = Partial<ItwinCreate>
+export type ItwinUpdate = Partial<Omit<ItwinCreate, "dataCenterLocation" | "parentId">>;
