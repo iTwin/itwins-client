@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 /* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 import type { AccessToken } from "@itwin/core-bentley";;
-import { assert, beforeAll, describe, expect, it } from "vitest";
+import { assert, beforeAll, describe, expect, expectTypeOf, it } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import type { BentleyAPIResponse } from "../../types/CommonApiTypes";
 import type { ItwinCreate, ITwinMinimal, ITwinRepresentation, ITwinRepresentationResponse, ITwinSubClass } from "../../types/ITwin";
@@ -512,6 +512,19 @@ describe("iTwinsClient", () => {
     });
   });
 
+  it("should omit unselected fields even in representation mode", async () => {
+    const response = await iTwinsAccessClient.getITwins(accessToken, {
+      subClass: "Project",
+      resultMode: "representation",
+      select: "id",
+      top: 1,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.data?.iTwins).toEqual([{ id: expect.any(String) }]);
+    expectTypeOf(response.data!.iTwins[0].displayName).toEqualTypeOf<string | undefined>();
+  });
+
   it("should combine multiple OData parameters", async () => {
     // Act
     const iTwinsResponse = await iTwinsAccessClient.getITwins(accessToken, {
@@ -821,6 +834,44 @@ describe("iTwinsClient", () => {
     // Assert
     expect(deleteResponse.status).toBe(204);
     expect(deleteResponse.data).toBeUndefined();
+  });
+
+  it("should reject updates to parentId and dataCenterLocation with 422", async () => {
+    const name = `Read-only update test ${Date.now()}`;
+    const created = await iTwinsAccessClient.createITwin(accessToken, {
+      displayName: name,
+      number: name,
+      type: "Bridge",
+      subClass: "Asset",
+      class: "Thing",
+      dataCenterLocation: "East US",
+      status: "Trial",
+    });
+    expect(created.status).toBe(201);
+    const id = created.data!.iTwin.id;
+
+    try {
+      const parent = await iTwinsAccessClient.updateItwin(accessToken, id, {
+        // @ts-expect-error v3 allowed this read-only property on updates.
+        parentId: "12345678-1234-4321-8123-123456789abc",
+      });
+      expect(parent.status).toBe(422);
+      expect(parent.error?.details).toContainEqual(
+        expect.objectContaining({ code: "ReadOnlyProperty", target: "parentId" })
+      );
+
+      const location = await iTwinsAccessClient.updateItwin(accessToken, id, {
+        // @ts-expect-error v3 allowed this read-only property on updates.
+        dataCenterLocation: "East US",
+      });
+      expect(location.status).toBe(422);
+      expect(location.error?.details).toContainEqual(
+        expect.objectContaining({ code: "ReadOnlyProperty", target: "dataCenterLocation" })
+      );
+    } finally {
+      const deleted = await iTwinsAccessClient.deleteItwin(accessToken, id);
+      expect(deleted.status).toBe(204);
+    }
   });
 
   it("should get a 409 conflict when trying to create a duplicate", async () => {
