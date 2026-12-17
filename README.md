@@ -81,6 +81,7 @@ globalThis.IMJS_MAX_REDIRECTS = 10; // Increase if needed for multi-hop redirect
 | **[API Examples](./docs/EXAMPLES.md)** | Comprehensive usage examples |
 | **[Migration Guide v1→v2](./MIGRATION-GUIDE-v1-to-v2.md)** | Upgrading from v1.x to v2.x |
 | **[Migration Guide v2→v3](./MIGRATION-GUIDE-v2-to-v3.md)** | Upgrading from v2.x to v3.x |
+| **[Migration Guide v3→v4](./MIGRATION-GUIDE-v3-to-v4.md)** | Upgrading from v3.x to v4.x |
 | **[Contributing Guide](./CONTRIBUTING.md)** | Development and contribution workflow |
 | **[AI Coding Instructions](./.github/copilot-instructions.md)** | Guidelines for AI assistants |
 

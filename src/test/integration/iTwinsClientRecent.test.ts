@@ -25,6 +25,23 @@ describe("iTwinsClient Recently Used Functionality", () => {
     accessToken = await TestConfig.getAccessToken();
   }, 120000);
 
+  it("returns paging counts for recently used iTwins across all scopes", async () => {
+    const result = await iTwinsAccessClient.getRecentUsedITwins(accessToken, {
+      queryScope: "all",
+      top: 1,
+      maxReturn: 17,
+      orderby: "displayName asc",
+      select: "displayName",
+    });
+    expect(result.status).toBe(200);
+    expect(result.responseHeaders?.maxReturn).toBe(17);
+    expect(result.responseHeaders?.totalCount).toBeLessThanOrEqual(17);
+    expect(result.data?.iTwins).toHaveLength(Math.min(1, result.responseHeaders!.totalCount));
+    for (const twin of result.data!.iTwins) {
+      expect(twin).toEqual({ id: expect.any(String), displayName: expect.any(String) });
+    }
+  });
+
   it("should get a list of recently used iTwins", async () => {
     // Act
     const recentsResponse =

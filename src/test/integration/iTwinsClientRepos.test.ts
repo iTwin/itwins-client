@@ -378,49 +378,26 @@ describe("iTwins Client - Repository Integration Tests", () => {
 
       // Assert - All repositories
       expect(getAllResponse.status).toBe(200);
-      expect(getAllResponse.data?.repositories).toBeDefined();
-      expect(getAllResponse.data!.repositories).toHaveLength(2);
-      expect(getAllResponse.data!.repositories[1].class).toBe(
-        "GeographicInformationSystem"
-      );
-      expect(getAllResponse.data!.repositories[1].subClass).toBe(
-        "WebMapService"
-      );
-      expect(getAllResponse.data!.repositories[1].uri).toBe(gisRepository.uri);
+      const repositoryId = createResponse.data!.repository.id;
+      const repositories = getAllResponse.data!.repositories;
+      expect(repositories).toContainEqual(expect.objectContaining({ ...gisRepository, id: repositoryId }));
 
-      // Act - Get repositories filtered by class
-      const getFilteredResponse = await iTwinsAccessClient.getRepositories(
-        accessToken,
-        iTwinId,
-        { class: "GeographicInformationSystem" }
-      );
-
-      // Assert - Filtered repositories
-      expect(getFilteredResponse.status).toBe(200);
-      expect(getFilteredResponse.data?.repositories).toBeDefined();
-      expect(getFilteredResponse.data!.repositories).toHaveLength(1);
-      expect(getFilteredResponse.data!.repositories[0].class).toBe(
-        "GeographicInformationSystem"
-      );
-
-      // Act - Get repositories filtered by different class (should be empty)
-      const getEmptyFilterResponse = await iTwinsAccessClient.getRepositories(
-        accessToken,
-        iTwinId,
-        { class: "Storage" }
-      );
-
-      // Assert - Empty filtered result
-      expect(getEmptyFilterResponse.status).toBe(200);
-      expect(getEmptyFilterResponse.data?.repositories).toBeDefined();
-      expect(getEmptyFilterResponse.data!.repositories).toHaveLength(0);
+      for (const repositoryClass of [gisRepository.class, "Storage"]) {
+        const filtered = await iTwinsAccessClient.getRepositories(accessToken, iTwinId, { class: repositoryClass });
+        expect(filtered.status).toBe(200);
+        const expected = repositories.filter(repository => repository.class === repositoryClass);
+        expect(filtered.data!.repositories).toHaveLength(expected.length);
+        expect(filtered.data!.repositories).toEqual(expect.arrayContaining(
+          expected.map(({ id }) => expect.objectContaining({ id, class: repositoryClass }))
+        ));
+      }
 
       // Cleanup repository
       const repositoryDeleteResponse =
         await iTwinsAccessClient.deleteRepository(
           accessToken,
           iTwinId,
-          createResponse.data?.repository!.id!
+          repositoryId
         );
       expect(repositoryDeleteResponse.status).toBe(204);
     } finally {
@@ -515,7 +492,25 @@ describe("iTwins Client - Repository Integration Tests", () => {
     }
   });
 
-  it("should get repositories from an iTwin and filter by both class and subClass", async () => {
+  it.each(["Assets", "Networks"])("filters OperationalData/%s repositories", async (subClass) => {
+    const projectId = process.env.IMJS_TEST_PROJECT_ID!;
+    const all = await iTwinsAccessClient.getRepositories(accessToken, projectId);
+    expect(all.status).toBe(200);
+    expect(all.data!.repositories.length).toBeGreaterThan(0);
+
+    const filtered = await iTwinsAccessClient.getRepositories(accessToken, projectId, {
+      class: "OperationalData", subClass,
+    });
+
+    expect(filtered.status).toBe(200);
+    const expected = all.data!.repositories.filter(r => r.class === "OperationalData" && r.subClass === subClass);
+    expect(filtered.data!.repositories.map(r => r.id).sort()).toEqual(expected.map(r => r.id).sort());
+  });
+
+  it.each([
+    { subClass: "UrlTemplate", uri: "http://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png" },
+    { subClass: "ArcGISSceneServer", uri: "https://example.com/arcgis/rest/services/test/SceneServer" },
+  ])("should filter GeographicInformationSystem repositories by $subClass", async ({ subClass, uri }) => {
     // Arrange
     const newiTwin: ItwinCreate = {
       displayName: `APIM iTwin Test Display Name ${new Date().toISOString()}`,
@@ -532,10 +527,10 @@ describe("iTwins Client - Repository Integration Tests", () => {
     );
     const iTwinId = iTwinResponse.data?.iTwin!.id!;
 
-    const urlTemplateRepository: NewRepositoryConfig = {
+    const repository: NewRepositoryConfig = {
       class: "GeographicInformationSystem",
-      subClass: "UrlTemplate",
-      uri: "http://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+      subClass,
+      uri,
     };
 
     try {
@@ -543,7 +538,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
       const createResponse = await iTwinsAccessClient.createRepository(
         accessToken,
         iTwinId,
-        urlTemplateRepository
+        repository
       );
       expect(createResponse.status).toBe(201);
 
@@ -553,7 +548,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
         iTwinId,
         {
           class: "GeographicInformationSystem",
-          subClass: "UrlTemplate",
+          subClass,
         }
       );
 
@@ -564,9 +559,8 @@ describe("iTwins Client - Repository Integration Tests", () => {
       expect(getFilteredResponse.data!.repositories[0].class).toBe(
         "GeographicInformationSystem"
       );
-      expect(getFilteredResponse.data!.repositories[0].subClass).toBe(
-        "UrlTemplate"
-      );
+      expect(getFilteredResponse.data!.repositories[0].subClass).toBe(subClass);
+      expect(getFilteredResponse.data!.repositories[0].id).toBe(createResponse.data!.repository.id);
 
       // Act - Get repositories with mismatched class and subClass (should be empty)
       const getEmptyFilterResponse = await iTwinsAccessClient.getRepositories(
@@ -574,7 +568,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
         iTwinId,
         {
           class: "Storage",
-          subClass: "UrlTemplate",
+          subClass,
         }
       );
 
@@ -1323,6 +1317,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
 
       const repositoryResource = {
         id: "flood_zones",
+        type: "POLYGON",
         displayName: "Flood Zones",
       };
 
@@ -1341,6 +1336,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
 
       const createdResource = createResourceResponse.data!.resource;
       expect(createdResource.id).toBe(repositoryResource.id);
+      expect(createdResource.type).toBe(repositoryResource.type);
       expect(createdResource.displayName).toBe(repositoryResource.displayName);
       expect(createdResource.class).toBe("GeographicInformationSystem");
       expect(createdResource.subClass).toBe("WebMapService");
@@ -2940,6 +2936,51 @@ describe("iTwins Client - Repository Integration Tests", () => {
     expect(deleteResourceResponse.data).toBeUndefined();
     expect(deleteResourceResponse.error).not.toBeUndefined();
     expect(deleteResourceResponse.error!.code).toBe("iTwinNotFound");
+  });
+
+  describe("iModel graphics filters", () => {
+    const projectId = process.env.IMJS_TEST_PROJECT_ID!;
+    const modelId = process.env.IMJS_TEST_IMODEL_ID;
+    const version = process.env.IMJS_TEST_CHANGESET_ID;
+
+    const checkTileFilters = async (id: string, changeset?: string) => {
+      const unfiltered = await iTwinsAccessClient.getResourceGraphics(
+        accessToken, projectId, "imodels", id, changeset ? { version: changeset } : undefined
+      );
+      expect(unfiltered.status).toBe(200);
+      const types = ["3DTILES", "IMODEL+3DTILES"] as const;
+      expect(unfiltered.data!.graphics.map(g => g.type)).toEqual(expect.arrayContaining([...types]));
+
+      for (const type of types) {
+        const filtered = await iTwinsAccessClient.getResourceGraphics(
+          accessToken, projectId, "imodels", id, { type, version: changeset }
+        );
+        expect(filtered.status).toBe(200);
+        expect(filtered.data!.graphics.map(g => g.type)).toEqual([type]);
+      }
+    };
+
+    it("filters both tile formats at the latest version", async (context) => {
+      if (!modelId) return context.skip("Set IMJS_TEST_IMODEL_ID to an iModel with both tile formats");
+      await checkTileFilters(modelId);
+    });
+
+    it("filters both tile formats at a specific changeset", async (context) => {
+      if (!modelId || !version) return context.skip("Set IMJS_TEST_IMODEL_ID and IMJS_TEST_CHANGESET_ID");
+      await checkTileFilters(modelId, version);
+    });
+  });
+
+  it("returns VECTORTILES for a vector tile resource", async (context) => {
+    const repositoryId = process.env.IMJS_TEST_VECTOR_REPOSITORY_ID;
+    const resourceId = process.env.IMJS_TEST_VECTOR_RESOURCE_ID;
+    if (!repositoryId || !resourceId) return context.skip("Requires a vector tile repository and resource");
+
+    const result = await iTwinsAccessClient.getResourceGraphics(
+      accessToken, process.env.IMJS_TEST_PROJECT_ID!, repositoryId, resourceId
+    );
+    expect(result.status).toBe(200);
+    expect(result.data!.graphics.map(g => g.type)).toContain("VECTORTILES");
   });
 
   it("should handle resource graphics request (may return 404 if graphics capability unavailable)", async () => {
