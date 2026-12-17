@@ -15,9 +15,11 @@ Filter iModel graphics and read total counts for iTwin queries
 
 **Upgrading from v3**
 
-BREAKING CHANGE: Remove `parentId` and `dataCenterLocation` from `ItwinUpdate` objects.
+These changes fix two bugs in the v3 TypeScript definitions. The API behavior has not changed, but code that compiled in v3 may need updates.
 
-BREAKING CHANGE: When you use `select`, TypeScript treats every field except `id` as optional, even in representation mode. Request the fields you need and check them before use.
+BREAKING CHANGE: `ItwinUpdate` previously allowed `parentId` and `dataCenterLocation`, even though the API rejects attempts to update either field with HTTP 422. Remove both fields from update requests.
+
+BREAKING CHANGE: When you used `select`, v3 treated fields such as `displayName` as required even when the API omitted them. This could cause runtime errors. In v4, only `id` is guaranteed with `select`, even in representation mode. Request the fields you need and check them before use.
 
 ```ts
 // Before

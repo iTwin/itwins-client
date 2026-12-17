@@ -1,6 +1,6 @@
 # Migration Guide: iTwins Client v3.x.x to v4.x.x
 
-This guide covers the breaking changes to iTwin updates, list response types, and query parameter mappings introduced in iTwins Client v4.x.x.
+This guide covers the breaking changes to iTwin update requests and list response types introduced in iTwins Client v4.x.x.
 
 ## Table of Contents
 
@@ -13,15 +13,13 @@ This guide covers the breaking changes to iTwin updates, list response types, an
 
 ## Overview
 
-Version 4.0 updates the TypeScript definitions to better match the properties the API accepts on update and returns when you select specific fields.
-
-The API behavior has not changed. For example, in v3.x.x, TypeScript allowed you to read `displayName` even when you requested only `id`. In v4.x.x, TypeScript treats `displayName` as optional when you use `select`.
+Version 4.0 fixes two bugs in the v3.x.x TypeScript definitions. The API behavior has not changed, but the corrected types may cause compile errors in code that previously compiled.
 
 ## What Changed
 
 ### iTwin Update Type
 
-In v3.x.x, any property used to create an iTwin could also be included in an `ItwinUpdate`:
+In v3.x.x, `ItwinUpdate` allowed `parentId` and `dataCenterLocation` because it included every property from `ItwinCreate`. The API rejects attempts to update either field with HTTP 422.
 
 ```typescript
 type ItwinUpdate = Partial<ItwinCreate>;
@@ -37,7 +35,9 @@ type ItwinUpdate = Partial<Omit<ItwinCreate, "dataCenterLocation" | "parentId">>
 
 ### iTwin List Response Types
 
-In v3.x.x, `getITwins` used only `resultMode` to determine the response type. In v4.x.x, `getITwins`, `getFavoritesITwins`, and `getRecentUsedITwins` follow the same rules:
+In v3.x.x, `getITwins` used only `resultMode` to determine the response type. For example, `iTwin.displayName.toUpperCase()` compiled even with `select: "id"`, but failed at runtime because the API omitted `displayName`.
+
+In v4.x.x, `getITwins`, `getFavoritesITwins`, and `getRecentUsedITwins` follow the same rules:
 
 | Query Options | Inferred iTwin Type |
 | --- | --- |
@@ -49,12 +49,6 @@ The API always returns `id` when you use `select`. TypeScript does not parse the
 
 **Source**: [src/types/ITwinsQueryArgs.ts](src/types/ITwinsQueryArgs.ts)
 
-### Shared Query Parameter Mapping
-
-All three list methods now use `iTwinsQueryParamMapping`. It includes `$filter`, `$orderby`, and `$select`. The separate `ITwinsGetQueryParamMapping` has been removed.
-
-**Source**: [src/BaseITwinsApiClient.ts](src/BaseITwinsApiClient.ts)
-
 ## Who Needs to Update Code
 
 Review your v3.x.x code if you:
@@ -62,7 +56,6 @@ Review your v3.x.x code if you:
 - Pass `parentId`, `dataCenterLocation`, or an entire create request to `updateItwin`
 - Read properties other than `id` without checking for missing values when using `select`
 - Annotate a list response as a complete minimal or representation page when the query may include `select`
-- Reference `ITwinsGetQueryParamMapping` in a subclass of `BaseITwinsApiClient`
 
 ## Required Code Changes
 
@@ -110,22 +103,6 @@ response.data?.iTwins.forEach((iTwin) => console.log(iTwin.displayName ?? iTwin.
 
 Setting `resultMode` to `"representation"` does not override `select`. If you need the full representation, omit `select`.
 
-### 3. Update the Query Mapping in Subclasses
-
-If you access the protected mapping from a static method in a subclass of `BaseITwinsApiClient`, update the property name.
-
-Before:
-
-```typescript
-const mapping = this.ITwinsGetQueryParamMapping;
-```
-
-After:
-
-```typescript
-const mapping = this.iTwinsQueryParamMapping;
-```
-
 ## Migration Examples
 
 ### Reusing Query Options
@@ -156,4 +133,3 @@ The request is the same in both examples. In the second example, TypeScript can 
 - Check that each `select` includes the fields your application reads
 - Handle optional properties when a query may include `select`
 - Review explicit query and response type annotations
-- Replace `ITwinsGetQueryParamMapping` with `iTwinsQueryParamMapping` in subclasses
