@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 import type { AccessToken } from "@itwin/core-bentley";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import type { BentleyAPIResponse } from "../../types/CommonApiTypes";
 import type { ItwinCreate } from "../../types/ITwin";
@@ -328,19 +328,20 @@ describe("iTwinsClient Favorites Functionality", () => {
 
       expect(addFavoriteResponse.status).toBe(204);
 
-      const iTwinsResponse =
-        await iTwinsAccessClient.getFavoritesITwins(accessToken, {
+      // The new favorite may not be visible immediately after the write.
+      const createdTwin = await vi.waitUntil(async () => {
+        const response = await iTwinsAccessClient.getFavoritesITwins(accessToken, {
           resultMode: "representation",
           subClass: "Project",
+          displayName: newiTwin.displayName,
         });
+        expect(response.status).toBe(200);
+        return response.data!.iTwins.find(twin => twin.id === iTwinId);
+      }, { timeout: 10000, interval: 500 });
 
-      // Assert
-      expect(iTwinsResponse.status).toBe(200);
-      expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
-      const createdTwin = iTwinsResponse.data?.iTwins!.find(twin => twin.id === iTwinId);
-      expect(createdTwin).toBeDefined();
-      expect(createdTwin?.class).toBe("Endeavor");
-      expect(createdTwin?.subClass).toBe("Project");
+      expect(createdTwin.class).toBe("Endeavor");
+      expect(createdTwin.subClass).toBe("Project");
+      expect(createdTwin.ianaTimeZone).toBe(newiTwin.ianaTimeZone);
     } finally {
       // Clean up - Remove from favorites and delete the test iTwin
       await iTwinsAccessClient.removeITwinFromFavorites(accessToken, iTwinId!);

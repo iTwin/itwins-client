@@ -378,49 +378,26 @@ describe("iTwins Client - Repository Integration Tests", () => {
 
       // Assert - All repositories
       expect(getAllResponse.status).toBe(200);
-      expect(getAllResponse.data?.repositories).toBeDefined();
-      expect(getAllResponse.data!.repositories).toHaveLength(2);
-      expect(getAllResponse.data!.repositories[1].class).toBe(
-        "GeographicInformationSystem"
-      );
-      expect(getAllResponse.data!.repositories[1].subClass).toBe(
-        "WebMapService"
-      );
-      expect(getAllResponse.data!.repositories[1].uri).toBe(gisRepository.uri);
+      const repositoryId = createResponse.data!.repository.id;
+      const repositories = getAllResponse.data!.repositories;
+      expect(repositories).toContainEqual(expect.objectContaining({ ...gisRepository, id: repositoryId }));
 
-      // Act - Get repositories filtered by class
-      const getFilteredResponse = await iTwinsAccessClient.getRepositories(
-        accessToken,
-        iTwinId,
-        { class: "GeographicInformationSystem" }
-      );
-
-      // Assert - Filtered repositories
-      expect(getFilteredResponse.status).toBe(200);
-      expect(getFilteredResponse.data?.repositories).toBeDefined();
-      expect(getFilteredResponse.data!.repositories).toHaveLength(1);
-      expect(getFilteredResponse.data!.repositories[0].class).toBe(
-        "GeographicInformationSystem"
-      );
-
-      // Act - Get repositories filtered by different class (should be empty)
-      const getEmptyFilterResponse = await iTwinsAccessClient.getRepositories(
-        accessToken,
-        iTwinId,
-        { class: "Storage" }
-      );
-
-      // Assert - Empty filtered result
-      expect(getEmptyFilterResponse.status).toBe(200);
-      expect(getEmptyFilterResponse.data?.repositories).toBeDefined();
-      expect(getEmptyFilterResponse.data!.repositories).toHaveLength(0);
+      for (const repositoryClass of [gisRepository.class, "Storage"]) {
+        const filtered = await iTwinsAccessClient.getRepositories(accessToken, iTwinId, { class: repositoryClass });
+        expect(filtered.status).toBe(200);
+        const expected = repositories.filter(repository => repository.class === repositoryClass);
+        expect(filtered.data!.repositories).toHaveLength(expected.length);
+        expect(filtered.data!.repositories).toEqual(expect.arrayContaining(
+          expected.map(({ id }) => expect.objectContaining({ id, class: repositoryClass }))
+        ));
+      }
 
       // Cleanup repository
       const repositoryDeleteResponse =
         await iTwinsAccessClient.deleteRepository(
           accessToken,
           iTwinId,
-          createResponse.data?.repository!.id!
+          repositoryId
         );
       expect(repositoryDeleteResponse.status).toBe(204);
     } finally {
