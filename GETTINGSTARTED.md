@@ -287,7 +287,6 @@ Now that you have the basics working, explore these areas:
 
 ### Documentation
 
-- **[Complete Examples](./docs/EXAMPLES.md)** - Comprehensive usage examples
 - **[Migration Guide](./MIGRATION-GUIDE-v1-to-v2.md)** - If upgrading from v1.x
 - **[Migration Guide](./MIGRATION-GUIDE-v2-to-v3.md)** - If upgrading from v2.x
 
@@ -331,10 +330,5 @@ Now that you have the basics working, explore these areas:
 ### Getting Help
 
 - **Check the [GitHub Issues](https://github.com/iTwin/itwins-client/issues)** for known problems
-- **Review the [Examples](./docs/EXAMPLES.md)** for working code patterns
 - **See the [Contributing Guide](./CONTRIBUTING.md)** for support resources
 - **Visit the [iTwin Developer Portal](https://developer.bentley.com/)** for platform support
-
----
-
-*Ready to build amazing iTwin applications? Start with the [examples](./docs/EXAMPLES.md)*

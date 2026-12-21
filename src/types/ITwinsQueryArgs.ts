@@ -10,7 +10,8 @@ import type { Links } from "./links.js";
  * Base set of query arguments for iTwins API operations
  */
 export interface ITwinsQueryArg extends ITwinsQueryArgsApi {
-  subClass?: ITwinSubClass;
+  /** One iTwin subclass or an array of subclasses, such as ["Asset", "Project"]. */
+  subClass?: ITwinSubClass | readonly ITwinSubClass[];
   status?: string;
   type?: string;
   /** Omit when using `status` or filtering by status. The service rejects even `false` in that case. */
@@ -45,12 +46,12 @@ export interface ITwinsGetHeaderArgs {
   maxReturn?: number;
 }
 
-/** Paging metadata available when both `X-Total-Count` and `X-Max-Return` are readable and valid. */
+/** Paging metadata parsed independently from headers that are available and valid. */
 export interface ITwinsGetResponseHeader {
   /** Matching iTwins across all pages, capped by maxReturn regardless of $top. */
-  totalCount: number;
+  totalCount?: number;
   /** Effective limit reported by the server, including when no limit was requested. */
-  maxReturn: number;
+  maxReturn?: number;
 }
 
 /**

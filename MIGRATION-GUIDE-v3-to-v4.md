@@ -1,6 +1,6 @@
 # Migration Guide: iTwins Client v3.x.x to v4.x.x
 
-This guide covers the breaking changes to iTwin update requests and list response types introduced in iTwins Client v4.x.x.
+This guide covers the breaking changes to iTwin update requests and response types introduced in iTwins Client v4.x.x.
 
 ## Table of Contents
 
@@ -13,22 +13,22 @@ This guide covers the breaking changes to iTwin update requests and list respons
 
 ## Overview
 
-Version 4.0 fixes two bugs in the v3.x.x TypeScript definitions. The API behavior has not changed, but the corrected types may cause compile errors in code that previously compiled.
+Version 4.0 fixes bugs in the v3.x.x TypeScript definitions. The API behavior has not changed, but the corrected types may cause compile errors in code that previously compiled.
 
 ## What Changed
 
 ### iTwin Update Type
 
-In v3.x.x, `ItwinUpdate` allowed `parentId` and `dataCenterLocation` because it included every property from `ItwinCreate`. The API rejects attempts to update either field with HTTP 422.
+In v3.x.x, `ItwinUpdate` allowed `class`, `subClass`, `parentId`, and `dataCenterLocation` because it included every property from `ItwinCreate`. The API rejects attempts to update these fields with HTTP 422.
 
 ```typescript
 type ItwinUpdate = Partial<ItwinCreate>;
 ```
 
-In v4.x.x, `ItwinUpdate` excludes the two properties the API does not allow you to update:
+In v4.x.x, `ItwinUpdate` excludes these read-only properties:
 
 ```typescript
-type ItwinUpdate = Partial<Omit<ItwinCreate, "dataCenterLocation" | "parentId">>;
+type ItwinUpdate = Partial<Omit<ItwinCreate, "class" | "subClass" | "dataCenterLocation" | "parentId">>;
 ```
 
 **Source**: [src/types/ITwin.ts](src/types/ITwin.ts)
@@ -49,12 +49,23 @@ The API always returns `id` when you use `select`. TypeScript does not parse the
 
 **Source**: [src/types/ITwinsQueryArgs.ts](src/types/ITwinsQueryArgs.ts)
 
+### Nullable iTwin Response Fields
+
+The API can return `null` for `type`, `iTwinAccountId`, `parentId`, `ianaTimeZone`, `imageName`, `image`, `createdBy`, `geographicLocation`, `latitude`, `longitude`, and `lastModifiedBy`. Their response types now include `null`. Check for null before using these values:
+
+```typescript
+const type = iTwin.type?.toUpperCase() ?? "Unknown";
+```
+
+The create and update types also accept `null` for `ianaTimeZone`, `geographicLocation`, `latitude`, and `longitude`. On update, setting one of these fields or `type` to `null` clears its value. On create, `type` may be omitted or set to `null`, and `parentId` may be set to `null`. The service can assign a default parent when `parentId` is null.
+
 ## Who Needs to Update Code
 
 Review your v3.x.x code if you:
 
-- Pass `parentId`, `dataCenterLocation`, or an entire create request to `updateItwin`
+- Pass `class`, `subClass`, `parentId`, `dataCenterLocation`, or an entire create request to `updateItwin`
 - Read properties other than `id` without checking for missing values when using `select`
+- Use nullable iTwin response fields without checking for `null`
 - Annotate a list response as a complete minimal or representation page when the query may include `select`
 
 ## Required Code Changes
@@ -64,7 +75,7 @@ Review your v3.x.x code if you:
 Before:
 
 ```typescript
-const update: ItwinUpdate = { displayName, parentId, dataCenterLocation };
+const update: ItwinUpdate = { displayName, class: "Thing", subClass: "Asset", parentId, dataCenterLocation };
 await client.updateItwin(token, iTwinId, update);
 ```
 
@@ -129,7 +140,8 @@ The request is the same in both examples. In the second example, TypeScript can 
 
 ## Migration Checklist
 
-- Remove `parentId` and `dataCenterLocation` from iTwin update requests
+- Remove `class`, `subClass`, `parentId`, and `dataCenterLocation` from iTwin update requests
 - Check that each `select` includes the fields your application reads
 - Handle optional properties when a query may include `select`
+- Handle `null` in nullable iTwin response fields
 - Review explicit query and response type annotations

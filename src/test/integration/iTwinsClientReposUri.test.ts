@@ -2,7 +2,6 @@
  * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
-/* eslint-disable no-console */
 /* eslint-disable @typescript-eslint/dot-notation */
 import type { AccessToken } from "@itwin/core-bentley";
 import type { ItwinCreate } from "../../types/ITwin";
@@ -26,7 +25,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
   });
 
   describe("getRepositoryResourcesByUri", () => {
-    it("should get repository resources using capability URI", async () => {
+    it("should get repository resources using capability URI", async (context) => {
       // Arrange - Create test iTwin and repository
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -61,6 +60,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         // Extract capability URI
         const resourcesUri =
@@ -79,8 +80,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourcesResponse.data?.resources).toBeDefined();
           expect(Array.isArray(resourcesResponse.data?.resources)).toBe(true);
         } else {
-          // Skip test if capabilities not available
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -88,7 +88,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
       }
     });
 
-    it("should get repository resources with search and pagination parameters", async () => {
+    it("should get repository resources with search and pagination parameters", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -122,6 +122,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         const resourcesUri =
           repoWithCaps.data?.repository.capabilities?.resources?.uri;
@@ -138,7 +140,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourcesResponse.status).toBe(200);
           expect(resourcesResponse.data).toBeDefined();
         } else {
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -146,7 +148,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
       }
     });
 
-    it("should get repository resources in representation mode", async () => {
+    it("should get repository resources in representation mode", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -180,6 +182,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         const resourcesUri =
           repoWithCaps.data?.repository.capabilities?.resources?.uri;
@@ -197,7 +201,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourcesResponse.status).toBe(200);
           expect(resourcesResponse.data).toBeDefined();
         } else {
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -207,7 +211,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
   });
 
   describe("getRepositoryResourceByUri", () => {
-    it("should get a specific repository resource using capability URI", async () => {
+    it("should get a specific repository resource using capability URI", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -255,6 +259,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         const resourcesUri =
           repoWithCaps.data?.repository.capabilities?.resources?.uri;
@@ -274,7 +280,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourceResponse2.data?.resource).toBeDefined();
           expect(resourceResponse2.data?.resource.id).toBe(resourceId);
         } else {
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -282,7 +288,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
       }
     });
 
-    it("should return 404 for non-existent resource URI", async () => {
+    it("should return 404 for non-existent resource URI", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -316,6 +322,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         const resourcesUri =
           repoWithCaps.data?.repository.capabilities?.resources?.uri;
@@ -334,7 +342,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourceResponse.data).toBeUndefined();
           expect(resourceResponse.error).toBeDefined();
         } else {
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -342,7 +350,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
       }
     });
 
-    it("should get resource in representation mode using URI", async () => {
+    it("should get resource in representation mode using URI", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `URI Test iTwin ${new Date().toISOString()}`,
@@ -382,6 +390,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repoWithCaps.status).toBe(200);
+        expect(repoWithCaps.data?.repository).toBeDefined();
 
         const resourcesUri =
           repoWithCaps.data?.repository.capabilities?.resources?.uri;
@@ -400,7 +410,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(resourceResponse.status).toBe(200);
           expect(resourceResponse.data).toBeDefined();
         } else {
-          console.warn("Repository capabilities.resources.uri not available");
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -609,7 +619,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
   });
 
   describe("Migration Pattern", () => {
-    it("should demonstrate complete migration from old to URI-based methods", async () => {
+    it("should demonstrate complete migration from old to URI-based methods", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `Migration Test iTwin ${new Date().toISOString()}`,
@@ -661,6 +671,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repo.status).toBe(200);
+        expect(repo.data?.repository).toBeDefined();
         const resourcesUri = repo.data?.repository.capabilities?.resources?.uri;
 
         if (resourcesUri) {
@@ -677,9 +689,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           expect(newResourceData?.id).toBe(oldResourceData?.id);
           expect(newResourceData?.displayName).toBe(oldResourceData?.displayName);
         } else {
-          console.warn(
-            "Migration test skipped: capabilities.resources.uri not available"
-          );
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup
@@ -687,7 +697,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
       }
     });
 
-    it("should demonstrate migration for list operations", async () => {
+    it("should demonstrate migration for list operations", async (context) => {
       // Arrange
       const newiTwin: ItwinCreate = {
         displayName: `Migration List Test ${new Date().toISOString()}`,
@@ -732,6 +742,8 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           iTwinId,
           repositoryId
         );
+        expect(repo.status).toBe(200);
+        expect(repo.data?.repository).toBeDefined();
         const resourcesUri = repo.data?.repository.capabilities?.resources?.uri;
 
         if (resourcesUri) {
@@ -746,9 +758,7 @@ describe("iTwinsClient - URI-Based Repository Methods Integration Tests", () => 
           // Assert - Both methods return same number of resources
           expect(newResourcesCount).toBe(oldResourcesCount);
         } else {
-          console.warn(
-            "Migration test skipped: capabilities.resources.uri not available"
-          );
+          context.skip("Repository capabilities.resources.uri not available");
         }
       } finally {
         // Cleanup

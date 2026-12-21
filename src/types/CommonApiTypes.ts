@@ -34,7 +34,7 @@ export interface BentleyAPIResponse<T, THeaders = unknown> {
   data?: T;
   status: number;
   error?: ApimError;
-  /** Parsed metadata from a successful response. Omitted if the endpoint has no parser or the required headers are unavailable or invalid. */
+  /** Parsed metadata from a successful response, when supported by the endpoint. */
   responseHeaders?: THeaders;
 }
 

@@ -7,7 +7,7 @@ import type { AccessToken } from "@itwin/core-bentley";;
 import { assert, beforeAll, describe, expect, expectTypeOf, it } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import type { BentleyAPIResponse } from "../../types/CommonApiTypes";
-import type { ItwinCreate, ITwinMinimal, ITwinRepresentation, ITwinRepresentationResponse, ITwinSubClass } from "../../types/ITwin";
+import type { ItwinCreate, ITwinMinimal, ITwinRepresentation, ITwinRepresentationResponse } from "../../types/ITwin";
 import { TestConfig } from "../TestConfig";
 
 describe("iTwinsClient", () => {
@@ -69,6 +69,43 @@ describe("iTwinsClient", () => {
     expect(iTwinsResponse.data?._links?.self).toBeDefined();
   });
 
+  it("returns iTwins matching multiple subclasses", async () => {
+    const name = `Subclass query ${Date.now()}`;
+    const createdIds: string[] = [];
+
+    try {
+      for (const [subClass, iTwinClass] of [["Asset", "Thing"], ["Project", "Endeavor"]] as const) {
+        const created = await iTwinsAccessClient.createITwin(accessToken, {
+          displayName: `${name} ${subClass}`,
+          number: `${name} ${subClass}`,
+          type: "Bridge",
+          class: iTwinClass,
+          subClass,
+          status: "Trial",
+        });
+        expect(created.status).toBe(201);
+        assert.isDefined(created.data?.iTwin.id);
+        createdIds.push(created.data.iTwin.id);
+      }
+
+      const response = await iTwinsAccessClient.getITwins(accessToken, {
+        subClass: ["Asset", "Project"],
+        search: name,
+      });
+
+      expect(response.status).toBe(200);
+      assert.isDefined(response.data);
+      expect(response.data.iTwins.map((twin) => twin.id)).toEqual(expect.arrayContaining(createdIds));
+      expect(response.data.iTwins.map((twin) => twin.subClass)).toEqual(expect.arrayContaining(["Asset", "Project"]));
+      expect(response.data.iTwins.every((twin) => ["Asset", "Project"].includes(twin.subClass))).toBe(true);
+    } finally {
+      const deletedTwins = await Promise.all(createdIds.map(async (id) => iTwinsAccessClient.deleteItwin(accessToken, id)));
+      for (const deleted of deletedTwins) {
+        expect(deleted.status).toBe(204);
+      }
+    }
+  });
+
   it("should get a 404 when trying to get an iTwin", async () => {
     // Arrange
     const notAniTwinId = "22acf21e-0575-4faf-849b-bcd538718269";
@@ -87,7 +124,8 @@ describe("iTwinsClient", () => {
     // Act
     const iTwinsResponse =
       await iTwinsAccessClient.getITwins(accessToken, {
-        subClass: "Invalid" as ITwinSubClass,
+        // @ts-expect-error Verify the service rejects an unsupported subclass.
+        subClass: "Invalid",
       });
 
     // Assert
@@ -106,8 +144,9 @@ describe("iTwinsClient", () => {
 
     // Assert
     expect(iTwinsResponse.status).toBe(200);
+    assert.isDefined(iTwinsResponse.responseHeaders?.maxReturn);
     expect(iTwinsResponse.responseHeaders?.maxReturn).toBeGreaterThan(0);
-    expect(iTwinsResponse.responseHeaders?.totalCount).toBeLessThanOrEqual(iTwinsResponse.responseHeaders!.maxReturn);
+    expect(iTwinsResponse.responseHeaders?.totalCount).toBeLessThanOrEqual(iTwinsResponse.responseHeaders.maxReturn);
     expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
     expect(iTwinsResponse.data?._links).toBeDefined();
     expect(iTwinsResponse.data?._links?.self).toBeDefined();
@@ -836,7 +875,133 @@ describe("iTwinsClient", () => {
     expect(deleteResponse.data).toBeUndefined();
   });
 
-  it("should reject updates to parentId and dataCenterLocation with 422", async () => {
+  it.each([
+    { description: "omitted", input: {} },
+    { description: "null", input: { type: null } },
+  ] as const)("creates an iTwin with type $description", async ({ description, input }) => {
+    const name = `Create type ${description} test ${Date.now()}`;
+    const created = await iTwinsAccessClient.createITwin(accessToken, {
+      displayName: name,
+      number: name,
+      class: "Thing",
+      subClass: "Asset",
+      status: "Trial",
+      ...input,
+    });
+    const id = created.data?.iTwin.id;
+    try {
+      expect(created.status, JSON.stringify(created.error)).toBe(201);
+      assert.isDefined(id);
+      expect(created.data?.iTwin.type).toBeNull();
+      const retrieved = await iTwinsAccessClient.getITwin(accessToken, id, "representation");
+      expect(retrieved.status, JSON.stringify(retrieved.error)).toBe(200);
+      expect(retrieved.data?.iTwin.type).toBeNull();
+    } finally {
+      if (id) {
+        const deleted = await iTwinsAccessClient.deleteItwin(accessToken, id);
+        expect(deleted.status, JSON.stringify(deleted.error)).toBe(204);
+      }
+    }
+  });
+
+  it("creates an iTwin with a null parentId", async () => {
+    const name = `Create null parent test ${Date.now()}`;
+    const created = await iTwinsAccessClient.createITwin(accessToken, {
+      displayName: name,
+      number: name,
+      type: "Bridge",
+      class: "Thing",
+      subClass: "Asset",
+      status: "Trial",
+      parentId: null,
+    });
+    const id = created.data?.iTwin.id;
+    try {
+      expect(created.status, JSON.stringify(created.error)).toBe(201);
+      assert.isDefined(id);
+      const parentId = created.data?.iTwin.parentId;
+      expect(parentId).toEqual(expect.any(String));
+      const retrieved = await iTwinsAccessClient.getITwin(accessToken, id, "representation");
+      expect(retrieved.status, JSON.stringify(retrieved.error)).toBe(200);
+      expect(retrieved.data?.iTwin.parentId).toBe(parentId);
+    } finally {
+      if (id) {
+        const deleted = await iTwinsAccessClient.deleteItwin(accessToken, id);
+        expect(deleted.status, JSON.stringify(deleted.error)).toBe(204);
+      }
+    }
+  });
+
+  it.each([
+    { field: "geographicLocation", value: "Integration test location" },
+    { field: "latitude", value: 12.5 },
+    { field: "longitude", value: 34.5 },
+    { field: "ianaTimeZone", value: "America/New_York" },
+  ] as const)("creates with null and clears $field on update", async ({ field, value }) => {
+    const name = `Nullable ${field} test ${Date.now()}`;
+    const created = await iTwinsAccessClient.createITwin(accessToken, {
+      displayName: name,
+      number: name,
+      type: "Bridge",
+      class: "Thing",
+      subClass: "Asset",
+      status: "Trial",
+      [field]: null,
+    });
+
+    expect(created.status, JSON.stringify(created.error)).toBe(201);
+    assert.isDefined(created.data?.iTwin.id);
+    const id = created.data.iTwin.id;
+    try {
+      expect(created.data.iTwin[field]).toBeNull();
+
+      const set = await iTwinsAccessClient.updateItwin(accessToken, id, { [field]: value });
+      expect(set.status, JSON.stringify(set.error)).toBe(200);
+      expect(set.data?.iTwin[field]).toBe(value);
+
+      const cleared = await iTwinsAccessClient.updateItwin(accessToken, id, { [field]: null });
+      expect(cleared.status, JSON.stringify(cleared.error)).toBe(200);
+      expect(cleared.data?.iTwin[field]).toBeNull();
+
+      const retrieved = await iTwinsAccessClient.getITwin(accessToken, id, "representation");
+      expect(retrieved.status, JSON.stringify(retrieved.error)).toBe(200);
+      expect(retrieved.data?.iTwin[field]).toBeNull();
+    } finally {
+      const deleted = await iTwinsAccessClient.deleteItwin(accessToken, id);
+      expect(deleted.status, JSON.stringify(deleted.error)).toBe(204);
+    }
+  });
+
+  it("clears type when updated with null", async () => {
+    const name = `Nullable type test ${Date.now()}`;
+    const created = await iTwinsAccessClient.createITwin(accessToken, {
+      displayName: name,
+      number: name,
+      type: "Bridge",
+      class: "Thing",
+      subClass: "Asset",
+      status: "Trial",
+    });
+    expect(created.status, JSON.stringify(created.error)).toBe(201);
+    assert.isDefined(created.data?.iTwin.id);
+    const id = created.data.iTwin.id;
+    try {
+      const updated = await iTwinsAccessClient.updateItwin(accessToken, id, {
+        type: null,
+      });
+      expect(updated.status, JSON.stringify(updated.error)).toBe(200);
+      expect(updated.data?.iTwin.type).toBeNull();
+
+      const retrieved = await iTwinsAccessClient.getITwin(accessToken, id, "representation");
+      expect(retrieved.status, JSON.stringify(retrieved.error)).toBe(200);
+      expect(retrieved.data?.iTwin.type).toBeNull();
+    } finally {
+      const deleted = await iTwinsAccessClient.deleteItwin(accessToken, id);
+      expect(deleted.status, JSON.stringify(deleted.error)).toBe(204);
+    }
+  });
+
+  it("should reject updates to read-only properties with 422", async () => {
     const name = `Read-only update test ${Date.now()}`;
     const created = await iTwinsAccessClient.createITwin(accessToken, {
       displayName: name,
@@ -851,6 +1016,24 @@ describe("iTwinsClient", () => {
     const id = created.data!.iTwin.id;
 
     try {
+      const classUpdate = await iTwinsAccessClient.updateItwin(accessToken, id, {
+        // @ts-expect-error class is read-only.
+        class: "Thing",
+      });
+      expect(classUpdate.status).toBe(422);
+      expect(classUpdate.error?.details).toContainEqual(
+        expect.objectContaining({ code: "ReadOnlyProperty", target: "class" })
+      );
+
+      const subClassUpdate = await iTwinsAccessClient.updateItwin(accessToken, id, {
+        // @ts-expect-error subClass is read-only.
+        subClass: "Asset",
+      });
+      expect(subClassUpdate.status).toBe(422);
+      expect(subClassUpdate.error?.details).toContainEqual(
+        expect.objectContaining({ code: "ReadOnlyProperty", target: "subClass" })
+      );
+
       const parent = await iTwinsAccessClient.updateItwin(accessToken, id, {
         // @ts-expect-error v3 allowed this read-only property on updates.
         parentId: "12345678-1234-4321-8123-123456789abc",

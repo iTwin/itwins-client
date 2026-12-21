@@ -54,11 +54,13 @@ function parseCount(value: string | null): number | undefined {
 }
 
 /** Parse the paging metadata exposed by the iTwins query. */
-function parseITwinsHeaders(headers: Headers): ITwinsGetResponseHeader | undefined {
+function parseITwinsHeaders(headers: Headers): ITwinsGetResponseHeader {
   const totalCount = parseCount(headers.get("X-Total-Count"));
   const maxReturn = parseCount(headers.get("X-Max-Return"));
-  if (totalCount === undefined || maxReturn === undefined || maxReturn === 0) return undefined;
-  return { totalCount, maxReturn };
+  return {
+    ...(totalCount === undefined ? {} : { totalCount }),
+    ...(maxReturn === undefined || maxReturn === 0 ? {} : { maxReturn }),
+  };
 }
 
 /** Client API to access the iTwins service.
@@ -839,10 +841,12 @@ export class ITwinsClient extends BaseITwinsApiClient {
     resourceId: string,
     arg?: ResourceGraphicsQueryArgs
   ): Promise<BentleyAPIResponse<ResourceGraphicsResponse>> {
-    const url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources/${resourceId}/graphics?${this.getQueryStringArg(
+    let url = `${this._baseUrl}/${iTwinId}/repositories/${repositoryId}/resources/${resourceId}/graphics`;
+    const query = this.getQueryStringArg(
       ITwinsClient.repositoryGraphicsParamMapping,
       arg
-    )}`;
+    );
+    if (query !== "") url += `?${query}`;
     return this.sendGenericAPIRequest(
       accessToken,
       "GET",

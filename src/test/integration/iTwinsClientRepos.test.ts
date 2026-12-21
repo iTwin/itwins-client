@@ -492,7 +492,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
     }
   });
 
-  it.each(["Assets", "Networks"])("filters OperationalData/%s repositories", async (subClass) => {
+  it.for(["Assets", "Networks"])("filters OperationalData/%s repositories", async (subClass, context) => {
     const projectId = process.env.IMJS_TEST_PROJECT_ID!;
     const all = await iTwinsAccessClient.getRepositories(accessToken, projectId);
     expect(all.status).toBe(200);
@@ -505,6 +505,7 @@ describe("iTwins Client - Repository Integration Tests", () => {
     expect(filtered.status).toBe(200);
     const expected = all.data!.repositories.filter(r => r.class === "OperationalData" && r.subClass === subClass);
     expect(filtered.data!.repositories.map(r => r.id).sort()).toEqual(expected.map(r => r.id).sort());
+    if (expected.length === 0) context.skip(`No OperationalData/${subClass} repository in the test iTwin`);
   });
 
   it.each([

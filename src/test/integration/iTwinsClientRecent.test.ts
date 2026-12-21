@@ -5,8 +5,8 @@
 /* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 import type { AccessToken } from "@itwin/core-bentley";
 import { BentleyAPIResponse } from "src/types/CommonApiTypes";
-import type { ITwinRepresentation } from "src/types/ITwin";
-import { beforeAll, describe, expect, it } from "vitest";
+import type { ItwinCreate, ITwinRepresentation } from "src/types/ITwin";
+import { assert, beforeAll, describe, expect, it } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import { TestConfig } from "../TestConfig";
 
@@ -36,7 +36,8 @@ describe("iTwinsClient Recently Used Functionality", () => {
     expect(result.status).toBe(200);
     expect(result.responseHeaders?.maxReturn).toBe(17);
     expect(result.responseHeaders?.totalCount).toBeLessThanOrEqual(17);
-    expect(result.data?.iTwins).toHaveLength(Math.min(1, result.responseHeaders!.totalCount));
+    assert.isDefined(result.responseHeaders?.totalCount);
+    expect(result.data?.iTwins).toHaveLength(Math.min(1, result.responseHeaders.totalCount));
     for (const twin of result.data!.iTwins) {
       expect(twin).toEqual({ id: expect.any(String), displayName: expect.any(String) });
     }
@@ -118,7 +119,7 @@ describe("iTwinsClient Recently Used Functionality", () => {
 
   it("should successfully add and retrieve iTwin from recently used list", async () => {
     // Arrange - Create a test iTwin
-    const newiTwin: Omit<ITwinRepresentation, "id">= {
+    const newiTwin: ItwinCreate = {
       displayName: `APIM iTwin Recents Test ${new Date().toISOString()}`,
       number: `APIM iTwin Recents Number ${new Date().toISOString()}`,
       type: "Bridge",
@@ -166,7 +167,7 @@ describe("iTwinsClient Recently Used Functionality", () => {
 
   it("should handle adding the same iTwin to recents multiple times", async () => {
     // Arrange - Create a test iTwin
-    const newiTwin: Omit<ITwinRepresentation, "id"> = {
+    const newiTwin: ItwinCreate = {
       displayName: `APIM iTwin Recents Duplicate Test ${new Date().toISOString()}`,
       number: `APIM iTwin Recents Duplicate Number ${new Date().toISOString()}`,
       type: "Bridge",
