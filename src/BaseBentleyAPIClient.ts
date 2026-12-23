@@ -6,6 +6,9 @@ import type { AccessToken } from "@itwin/core-bentley";
 import type { ApimError, BentleyAPIResponse, Method, RequestConfig } from "./types/CommonApiTypes.js";
 import { ParameterMapping } from "./types/typeUtils.js";
 
+/** Extracts endpoint-specific values from a successful response. */
+type HeaderParser<T> = (headers: Headers) => T | undefined;
+
 /**
  * Type guard to validate if an object is a valid Error structure
  * @param error - Unknown object to validate
@@ -82,16 +85,19 @@ export abstract class BaseBentleyAPIClient {
    * @param url - The complete URL of the request endpoint
    * @param data - Optional payload data for the request body
    * @param headers - Optional additional request headers
+   * @param allowRedirects - Whether to follow redirects
+   * @param parseHeaders - Optional parser for the final response headers
    * @returns Promise that resolves to the parsed API response with type safety
    */
-  protected async sendGenericAPIRequest<TResponse = unknown, TData = unknown>(
+  protected async sendGenericAPIRequest<TResponse = unknown, TData = unknown, TResponseHeader = undefined>(
     accessToken: AccessToken,
     method: Method,
     url: string,
     data?: TData,
     headers?: Record<string, string>,
-    allowRedirects: boolean = false
-  ): Promise<BentleyAPIResponse<TResponse>> {
+    allowRedirects: boolean = false,
+    parseHeaders?: HeaderParser<TResponseHeader>
+  ): Promise<BentleyAPIResponse<TResponse, TResponseHeader>> {
     try {
       const requestOptions = this.createRequestOptions(
         accessToken,
@@ -120,8 +126,9 @@ export abstract class BaseBentleyAPIClient {
           };
         }
 
-        return await this.followRedirectWithFetchFollow<TResponse>(
-          requestOptions
+        return await this.followRedirectWithFetchFollow<TResponse, TResponseHeader>(
+          requestOptions,
+          parseHeaders
         );
       }
 
@@ -136,17 +143,19 @@ export abstract class BaseBentleyAPIClient {
             },
           };
         }
-        return await this.followRedirect<TResponse, TData>(
+        return await this.followRedirect<TResponse, TData, TResponseHeader>(
           response,
           accessToken,
           method,
           data,
-          headers
+          headers,
+          0,
+          parseHeaders
         );
       }
 
       // Process non-redirect response
-      return await this.processResponse<TResponse>(response);
+      return await this.processResponse<TResponse, TResponseHeader>(response, parseHeaders);
     } catch {
       return this.createInternalServerError();
     }
@@ -157,11 +166,13 @@ export abstract class BaseBentleyAPIClient {
    * Used for environments where manual redirect returns opaque responses.
    *
    * @param requestOptions - The original request options
+   * @param parseHeaders - Optional parser for the final response headers
    * @returns Promise that resolves to the final API response
    */
-  private async followRedirectWithFetchFollow<TResponse = unknown>(
-    requestOptions: RequestConfig
-  ): Promise<BentleyAPIResponse<TResponse>> {
+  private async followRedirectWithFetchFollow<TResponse = unknown, TResponseHeader = undefined>(
+    requestOptions: RequestConfig,
+    parseHeaders?: HeaderParser<TResponseHeader>
+  ): Promise<BentleyAPIResponse<TResponse, TResponseHeader>> {
     try {
       const response = await fetch(requestOptions.url, {
         method: requestOptions.method,
@@ -185,7 +196,7 @@ export abstract class BaseBentleyAPIClient {
         }
       }
 
-      return await this.processResponse<TResponse>(response);
+      return await this.processResponse<TResponse, TResponseHeader>(response, parseHeaders);
     } catch {
       return this.createInternalServerError();
     }
@@ -200,16 +211,18 @@ export abstract class BaseBentleyAPIClient {
    * @param data - Optional request payload
    * @param headers - Optional request headers (will be forwarded to redirect)
    * @param redirectCount - Current redirect depth
+   * @param parseHeaders - Optional parser for the final response headers
    * @returns Promise that resolves to the final API response
    */
-  private async followRedirect<TResponse = unknown, TData = unknown>(
+  private async followRedirect<TResponse = unknown, TData = unknown, TResponseHeader = undefined>(
     response: Response,
     accessToken: AccessToken,
     method: Method,
     data: TData | undefined,
     headers: Record<string, string> | undefined,
-    redirectCount: number = 0
-  ): Promise<BentleyAPIResponse<TResponse>> {
+    redirectCount: number = 0,
+    parseHeaders?: HeaderParser<TResponseHeader>
+  ): Promise<BentleyAPIResponse<TResponse, TResponseHeader>> {
 
     // Verify redirect is valid and safe to follow
     const verificationResult = this.checkRedirectValidity(response, redirectCount);
@@ -236,18 +249,19 @@ export abstract class BaseBentleyAPIClient {
 
       // Handle subsequent 302 redirects
       if (redirectResponse.status === 302) {
-        return await this.followRedirect<TResponse, TData>(
+        return await this.followRedirect<TResponse, TData, TResponseHeader>(
           redirectResponse,
           accessToken,
           method,
           data,
           headers,
-          redirectCount + 1
+          redirectCount + 1,
+          parseHeaders
         );
       }
 
       // Process final response
-      return await this.processResponse<TResponse>(redirectResponse);
+      return await this.processResponse<TResponse, TResponseHeader>(redirectResponse, parseHeaders);
     } catch {
       return this.createInternalServerError();
     }
@@ -257,11 +271,13 @@ export abstract class BaseBentleyAPIClient {
    * Processes a non-redirect HTTP response.
    *
    * @param response - The HTTP response to process
+   * @param parseHeaders - Optional parser for the final response headers
    * @returns Promise that resolves to a typed API response
    */
-  private async processResponse<TResponse>(
-    response: Response
-  ): Promise<BentleyAPIResponse<TResponse>> {
+  private async processResponse<TResponse, TResponseHeader>(
+    response: Response,
+    parseHeaders?: HeaderParser<TResponseHeader>
+  ): Promise<BentleyAPIResponse<TResponse, TResponseHeader>> {
     const responseData =
       response.status !== 204 ? await response.json() : undefined;
 
@@ -275,8 +291,10 @@ export abstract class BaseBentleyAPIClient {
       throw new Error("An error occurred while processing the request");
     }
 
+    const responseHeaders = parseHeaders?.(response.headers);
     return {
       status: response.status,
+      ...(responseHeaders === undefined ? {} : { responseHeaders }),
       data:
         responseData === undefined || responseData === ""
           ? undefined
@@ -289,7 +307,7 @@ export abstract class BaseBentleyAPIClient {
    *
    * @returns A 500 error response for internal exceptions
    */
-  private createInternalServerError(): BentleyAPIResponse<never> {
+  private createInternalServerError(): BentleyAPIResponse<never, never> {
     return {
       status: 500,
       error: {
@@ -315,7 +333,7 @@ export abstract class BaseBentleyAPIClient {
   private checkRedirectValidity(
     response: Response,
     redirectCount: number
-  ): { error?: BentleyAPIResponse<never>; redirectUrl: string } {
+  ): { error?: BentleyAPIResponse<never, never>; redirectUrl: string } {
     // Check redirect limit to prevent infinite loops
     if (redirectCount >= this._maxRedirects) {
       return {

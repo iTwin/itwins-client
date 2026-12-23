@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 import type { AccessToken } from "@itwin/core-bentley";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ITwinsClient } from "../../iTwinsClient";
 import type { BentleyAPIResponse } from "../../types/CommonApiTypes";
 import type { ItwinCreate } from "../../types/ITwin";
@@ -62,6 +62,13 @@ describe("iTwinsClient Favorites Functionality", () => {
       expect(createdTwin).toBeDefined();
       expect(createdTwin?.class).toBe("Endeavor");
       expect(createdTwin?.subClass).toBe("Project");
+
+      const projected = await iTwinsAccessClient.getFavoritesITwins(accessToken, {
+        filter: "status eq 'Trial'",
+        select: "displayName",
+      });
+      expect(projected.status).toBe(200);
+      expect(projected.data?.iTwins).toContainEqual({ id: iTwinId, displayName: newiTwin.displayName });
     } finally {
       // Clean up - Remove from favorites and delete the test iTwin
       await iTwinsAccessClient.removeITwinFromFavorites(accessToken, iTwinId!);
@@ -231,7 +238,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     }
   });
 
-  it("should get a list of favorited project iTwins using all query scope", async () => {
+  it("returns minimal favorite projects with all query scope and paging counts", async () => {
     /* CREATE THE ITWIN */
     // Arrange
     const newiTwin: ItwinCreate = {
@@ -263,18 +270,21 @@ describe("iTwinsClient Favorites Functionality", () => {
 
       expect(addFavoriteResponse.status).toBe(204);
 
-      /* VERIFY ITWIN IS IN FAVORITES WITH ALL QUERY SCOPE */
       const iTwinsResponse =
         await iTwinsAccessClient.getFavoritesITwins(accessToken, {
+          resultMode: "minimal",
           queryScope: "all",
+          maxReturn: 500,
           subClass: "Project",
         });
-
       // Assert
       expect(iTwinsResponse.status).toBe(200);
+      expect(iTwinsResponse.responseHeaders?.maxReturn).toBe(500);
+      expect(iTwinsResponse.responseHeaders?.totalCount).toBeGreaterThanOrEqual(iTwinsResponse.data!.iTwins.length);
       expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
       const createdTwin = iTwinsResponse.data!.iTwins.find(twin => twin.id === iTwinId);
       expect(createdTwin).toBeDefined();
+      expect(createdTwin?.status).toBe(newiTwin.status);
       expect(createdTwin?.class).toBe("Endeavor");
       expect(createdTwin?.subClass).toBe("Project");
     } finally {
@@ -286,7 +296,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     }
   });
 
-  it("should get a list of favorited project iTwins using all query scope (second test)", async () => {
+  it("should get favorited projects with representation mode and a subclass filter", async () => {
     /* CREATE THE ITWIN */
     // Arrange
     const newiTwin: ItwinCreate = {
@@ -318,20 +328,20 @@ describe("iTwinsClient Favorites Functionality", () => {
 
       expect(addFavoriteResponse.status).toBe(204);
 
-      /* VERIFY ITWIN IS IN FAVORITES WITH ALL QUERY SCOPE */
-      const iTwinsResponse =
-        await iTwinsAccessClient.getFavoritesITwins(accessToken, {
-          queryScope: "all",
+      // The new favorite may not be visible immediately after the write.
+      const createdTwin = await vi.waitUntil(async () => {
+        const response = await iTwinsAccessClient.getFavoritesITwins(accessToken, {
+          resultMode: "representation",
           subClass: "Project",
+          displayName: newiTwin.displayName,
         });
+        expect(response.status).toBe(200);
+        return response.data!.iTwins.find(twin => twin.id === iTwinId);
+      }, { timeout: 10000, interval: 500 });
 
-      // Assert
-      expect(iTwinsResponse.status).toBe(200);
-      expect(iTwinsResponse.data?.iTwins).not.toHaveLength(0);
-      const createdTwin = iTwinsResponse.data?.iTwins!.find(twin => twin.id === iTwinId);
-      expect(createdTwin).toBeDefined();
-      expect(createdTwin?.class).toBe("Endeavor");
-      expect(createdTwin?.subClass).toBe("Project");
+      expect(createdTwin.class).toBe("Endeavor");
+      expect(createdTwin.subClass).toBe("Project");
+      expect(createdTwin.ianaTimeZone).toBe(newiTwin.ianaTimeZone);
     } finally {
       // Clean up - Remove from favorites and delete the test iTwin
       await iTwinsAccessClient.removeITwinFromFavorites(accessToken, iTwinId!);
@@ -401,7 +411,7 @@ describe("iTwinsClient Favorites Functionality", () => {
     const iTwinsResponse =
       await iTwinsAccessClient.getFavoritesITwins(accessToken, {
         status: "Active",
-        includeInactive: true, // Should not be used together with status
+        includeInactive: true,
       });
 
     // Assert

@@ -72,7 +72,7 @@ export interface RepositoryCapabilities {
  * Known values include iModels, Storage, Forms, RealityData,
  * GeographicInformationSystem, Construction, Subsurface,
  * GeospatialFeatures, SensorData,
- * PdfPlansets, and IndexedMedia.
+ * PdfPlansets, OperationalData, and IndexedMedia.
  * @beta
  */
 export type RepositoryClass = string;
@@ -81,7 +81,7 @@ export type RepositoryClass = string;
  * Repository subclass identifier returned by the API.
  * Known values include WebMapService, WebMapTileService,
  * WebFeatureService, ArcGIS, UrlTemplate, OgcApiFeatures,
- * EvoWorkspace, and Performance.
+ * EvoWorkspace,ArcGISSceneServer, Assets, Networks, and Performance.
  * @beta
  */
 export type RepositorySubClass = string;
@@ -109,8 +109,7 @@ export interface MultiRepositoriesResponse {
  * @beta
  */
 export interface PostRepositoryResourceResponse {
-  /** The created repository resource with basic information */
-  resource: Pick<Repository, "id" | "class" | "subClass" | "displayName">;
+  resource: GetRepositoryResourceMinimalResponse["resource"];
 }
 
 /**
@@ -121,8 +120,8 @@ export interface PostRepositoryResourceResponse {
 export interface GetRepositoryResourceMinimalResponse {
   /** The repository resource with minimal information */
   resource: Pick<Repository, "id" | "class" | "subClass" | "displayName"> & {
-    /** Optional type identifier for the resource */
-    type?: GraphicsContentType;
+    /** Repository-specific type */
+    type?: string;
     /** Optional capabilities supported by the resource */
     capabilities?: {
       /** Graphics-related capabilities */
@@ -195,10 +194,28 @@ export interface NewRepositoryConfig
 /**
  * Graphics content type identifier returned by the API.
  * Known values include 3DTILES, GLTF, IMAGERY, TERRAIN,
- * KML, CZML, GEOJSON, and OAPIF+GEOJSON.
+ * KML, CZML, GEOJSON, OAPIF+GEOJSON, IMODEL+3DTILES, VECTORTILES.
  * @beta
  */
 export type GraphicsContentType = string;
+
+/**
+ * The type of graphics content to return.
+ * Currently only supported for the iModels repository, If specified, it must be one of 3DTILES or IMODEL+3DTILES
+ * @beta
+ */
+export type ResourceGraphicsQueryType = "IMODEL+3DTILES" | "3DTILES";
+
+/**
+ * Optional filters for repository resource graphics.
+ * @beta
+ */
+export interface ResourceGraphicsQueryArgs {
+  /** A valid iModel changeset ID. Only supported by the iModels repository. */
+  version?: string;
+  /** The graphics content type to return. */
+  type?: ResourceGraphicsQueryType;
+}
 
 /**
  * This value determines how to process the authentication information returned from the API.

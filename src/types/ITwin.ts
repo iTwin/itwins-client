@@ -15,14 +15,16 @@ export interface ITwinMinimal {
   /** Sub-classification providing more specific categorization */
   subClass: ITwinSubClass;
   /** Type of the iTwin */
-  type: string;
+  type: string | null;
   /** Human-readable name for the iTwin */
   displayName: string;
   /** Numeric identifier for the iTwin */
   // eslint-disable-next-line id-denylist
   number?: string;
   /** Account identifier associated with this iTwin */
-  iTwinAccountId?: string;
+  iTwinAccountId?: string | null;
+  /** Current status of the iTwin */
+  status?: ITwinStatus;
 }
 
 /**
@@ -31,30 +33,28 @@ export interface ITwinMinimal {
 export interface ITwinRepresentation extends ITwinMinimal {
   /** Geographic location of the data center hosting this iTwin */
   dataCenterLocation?: string;
-  /** Current status of the iTwin */
-  status?: ITwinStatus;
   /** Identifier of the parent iTwin in hierarchical relationships */
-  parentId?: string;
+  parentId?: string | null;
   /** IANA timezone identifier for the iTwin's geographic location */
-  ianaTimeZone?: string;
+  ianaTimeZone?: string | null;
   /** Name of the image file associated with this iTwin */
-  imageName?: string;
+  imageName?: string | null;
   /** Base64 encoded image data or URL for the iTwin's visual representation */
-  image?: string;
+  image?: string | null;
   /** ISO 8601 timestamp when the iTwin was created */
   createdDateTime?: string;
   /** Identifier of the user who created this iTwin */
-  createdBy?: string;
+  createdBy?: string | null;
   /** Geographic location description of the iTwin */
-  geographicLocation?: string;
+  geographicLocation?: string | null;
   /** Latitude coordinate of the iTwin's geographic location */
-  latitude?: number;
+  latitude?: number | null;
   /** Longitude coordinate of the iTwin's geographic location */
-  longitude?: number;
+  longitude?: number | null;
   /** ISO 8601 timestamp when the iTwin was last modified */
   lastModifiedDateTime?: string;
   /** Identifier of the user who last modified this iTwin */
-  lastModifiedBy?: string;
+  lastModifiedBy?: string | null;
 }
 
 /**
@@ -121,13 +121,20 @@ export interface ITwinMinimalResponse {
 /**
  * Type for creating new iTwins.
  */
-export type ItwinCreate =
-   Omit<
-    ITwinRepresentation,
-    "id" | "createdDateTime" | "lastModifiedDateTime" | "iTwinAccountId" | "createdBy" | "image" | "imageName" | "lastModifiedBy"
-  >
+export type ItwinCreate = Omit<
+  ITwinRepresentation,
+  | "id"
+  | "createdDateTime"
+  | "lastModifiedDateTime"
+  | "iTwinAccountId"
+  | "createdBy"
+  | "image"
+  | "imageName"
+  | "lastModifiedBy"
+  | "type"
+> & Partial<Pick<ITwinRepresentation, "type">>;
 
 /**
  * Type for updating existing iTwins.
  */
-export type ItwinUpdate = Partial<ItwinCreate>
+export type ItwinUpdate = Partial<Omit<ItwinCreate, "class" | "subClass" | "dataCenterLocation" | "parentId">>;

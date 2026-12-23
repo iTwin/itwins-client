@@ -27,11 +27,15 @@ export interface RequestConfig {
 /**
  * Standard response structure for all Bentley public API operations
  * @template T The type of data returned in the response
+ * @template THeaders The headers parsed by the endpoint, if supported
  */
-export interface BentleyAPIResponse<T> {
+export interface BentleyAPIResponse<T, THeaders = unknown> {
+  /** Parsed response body, separate from HTTP headers. */
   data?: T;
   status: number;
   error?: ApimError;
+  /** Parsed metadata from a successful response, when supported by the endpoint. */
+  responseHeaders?: THeaders;
 }
 
 /**
